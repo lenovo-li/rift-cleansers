@@ -13,6 +13,7 @@ var _hint: Label
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP  # 阻止点击穿透到下层
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.88)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -76,6 +77,7 @@ func _build_rows() -> void:
 	_slider("总音量", "master")
 	_slider("音乐", "music")
 	_slider("音效", "sfx")
+	_slider("技能特效透明度", "vfx_opacity")
 	_toggle("伤害数字", "damage_numbers")
 	_toggle("震屏", "screen_shake")
 	_toggle("自动施放技能", "auto_cast")
@@ -120,7 +122,7 @@ func _row(text: String) -> HBoxContainer:
 func _slider(text: String, key: String) -> void:
 	var row: HBoxContainer = _row(text)
 	var slider: HSlider = HSlider.new()
-	slider.min_value = 0.0
+	slider.min_value = 0.3 if key == "vfx_opacity" else 0.0
 	slider.max_value = 1.0
 	slider.step = 0.05
 	slider.value = float(Settings.get_value(key))

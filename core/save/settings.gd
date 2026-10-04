@@ -33,7 +33,7 @@ static func defaults() -> Dictionary:
 	for a: String in DEFAULT_KEYS:
 		keys[a] = int(DEFAULT_KEYS[a])
 	return {"master": 1.0, "music": 0.8, "sfx": 1.0, "damage_numbers": true, "screen_shake": true, "keys": keys,
-		"quality": QUALITY_HIGH, "fullscreen": false, "vsync": true, "max_fps": 0, "auto_cast": false}
+		"quality": QUALITY_HIGH, "fullscreen": false, "vsync": true, "max_fps": 0, "auto_cast": false, "vfx_opacity": 1.0}
 
 
 ## 当前设置（缺的字段补默认值）。
@@ -101,6 +101,7 @@ static func apply() -> void:
 	_set_volume(SFX_BUS, float(s.sfx))
 	DamageNumbers.enabled = bool(s.damage_numbers)
 	SkillVfx.shake_enabled = bool(s.screen_shake)
+	SkillVfx.vfx_opacity_scale = float(s.get("vfx_opacity", 1.0))
 	_apply_keys(s.keys)
 	_apply_display(s)
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree

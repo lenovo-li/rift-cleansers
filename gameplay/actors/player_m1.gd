@@ -73,6 +73,14 @@ var control: ControlMode = ControlMode.LOCAL
 var display_name: String = "铁卫"
 ## REMOTE：最近一次网络输入（移动方向、朝向、已处理序号）
 var net_move: Vector3 = Vector3.ZERO
+## 主机：远程玩家排队中的输入 [序号, 移动, 朝向, 瞄准点, 鼠标瞄准中]（见 apply_net_input）
+var _net_inputs: Array = []
+const NET_INPUT_MAX_BACKLOG: int = 4
+## 客户端：主机同步来的移速总倍率（减速 × 属性 × 战吼），预测移动用
+var net_speed_mult: float = 1.0
+## 主机：当前移速总倍率（发给客户端）。
+func speed_mult() -> float:
+	return status.speed_multiplier() * stats.move_speed_multiplier()
 var net_facing: Vector3 = Vector3.FORWARD
 var net_input_seq: int = 0
 ## 掉线托管 / --bot：由 PlayerBot 驱动 move_override 并自动施放
@@ -229,6 +237,8 @@ func _physics_process(delta: float) -> void:
 			_predicted_step(delta)
 			return
 	_update_hurt_flash(delta)
+	if control == ControlMode.REMOTE:
+		_consume_net_input()  # 倒地时也要消费，否则队列积压、确认序号停住
 	if is_dead:
 		return
 	stats.tick(delta)
@@ -332,7 +342,10 @@ func _move(delta: float, direction: Vector3) -> void:
 		_dash_time -= delta
 		velocity = _dash_velocity
 	else:
-		var speed: float = move_speed * status.speed_multiplier() * stats.move_speed_multiplier()
+		# 客户端预测：减速、战吼等只在主机结算，用主机同步来的倍率，否则被减速时预测偏快、被往回拉
+		var mult: float = net_speed_mult if control == ControlMode.PREDICTED \
+				else status.speed_multiplier() * stats.move_speed_multiplier()
+		var speed: float = move_speed * mult
 		if direction:
 			velocity.x = direction.x * speed
 			velocity.z = direction.z * speed
@@ -962,19 +975,36 @@ func set_talents(ranks_dict: Dictionary) -> void:
 
 
 ## aim：客户端的鼠标瞄准点；NO_AIM 表示没有（手柄）。
+## 主机：客户端每个物理帧发一条输入，到达时间会抖动（一帧到两条、下一帧一条没有）。
+## 先排队，每个物理帧消费一条，主机和客户端走的帧数才一致；只用最新一条会多走/少走，客户端被反复纠正（顿感、松手后还往前滑）。
 func apply_net_input(seq: int, move: Vector3, p_facing: Vector3, aim: Vector3 = NO_AIM,
 		aim_active: bool = false) -> void:
-	if seq <= net_input_seq:
+	var last: int = int(_net_inputs[-1][0]) if not _net_inputs.is_empty() else net_input_seq
+	if seq <= last:
 		return
-	net_input_seq = seq
-	net_move = move
+	_net_inputs.append([seq, move, p_facing, aim, aim_active])
+
+
+## 主机每个物理帧取一条排队的输入；积压太多（卡顿后一下子到了一批）时丢掉最旧的追上。
+## 队列空时这一帧不移动：沿用上一条会比客户端多走一帧，客户端随后被往回拉。
+func _consume_net_input() -> void:
+	while _net_inputs.size() > NET_INPUT_MAX_BACKLOG:
+		_net_inputs.pop_front()
+	if _net_inputs.is_empty():
+		net_move = Vector3.ZERO
+		return
+	var inp: Array = _net_inputs.pop_front()
+	net_input_seq = inp[0]
+	net_move = inp[1]
+	var p_facing: Vector3 = inp[2]
 	if p_facing.length_squared() > 0.01:
 		net_facing = p_facing.normalized()
+	var aim: Vector3 = inp[3]
 	has_aim = aim != NO_AIM
 	if has_aim:
 		aim_point = Vector3(aim.x, 0.0, aim.z)
 	# 客户端按住鼠标瞄准：朝向以客户端发来的 facing 为准，技能不自动锁敌
-	mouse_aim_active = aim_active and has_aim
+	mouse_aim_active = inp[4] and has_aim
 
 
 ## 联机输入里"没有瞄准点"的占位值。

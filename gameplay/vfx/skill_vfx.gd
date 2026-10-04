@@ -59,7 +59,7 @@ static func _player_by_slot(tree: SceneTree, slot: int) -> Node3D:
 
 static func _make_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Color(color.r, color.g, color.b, color.a * vfx_opacity_scale)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
@@ -566,6 +566,9 @@ static func shake(tree: SceneTree, strength: float, _slot: int = -1) -> void:
 
 ## 设置里关闭震屏时为 false（Settings.apply 写入）。
 static var shake_enabled: bool = true
+
+## 技能特效透明度缩放（0.3-1.0），降低可减少眼花缭乱（Settings.apply 写入）。
+static var vfx_opacity_scale: float = 1.0
 
 
 static func shake_local(tree: SceneTree, strength: float) -> void:

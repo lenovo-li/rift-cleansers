@@ -10,6 +10,9 @@ var pauses_game: bool = true
 ## P2P 房主：显示「邀请好友」。
 var show_invite: bool = false
 var _settings: SettingsPanel = null
+## 菜单本体（遮罩 + 按钮）。打开设置时只隐藏它们：设置面板是本节点的子节点，隐藏本节点会连设置一起隐藏。
+var _dim: ColorRect = null
+var _box: VBoxContainer = null
 
 
 static func build(p_pauses_game: bool) -> PauseMenu:
@@ -24,8 +27,11 @@ func _ready() -> void:
 	var dim: ColorRect = ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 不拦截鼠标事件，让点击穿透到按钮
 	add_child(dim)
+	_dim = dim
 	var box: VBoxContainer = VBoxContainer.new()
+	_box = box
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
 	box.anchor_top = 0.5
@@ -57,11 +63,13 @@ func _button(parent: Node, text: String, cb: Callable) -> void:
 
 
 func _open_settings() -> void:
-	visible = false
+	_dim.visible = false
+	_box.visible = false
 	_settings = SettingsPanel.new()
 	_settings.closed.connect(func() -> void:
 		_settings = null
-		visible = true
+		_dim.visible = true
+		_box.visible = true
 		UiTheme.focus_first.call_deferred(self))
 	add_child(_settings)
 

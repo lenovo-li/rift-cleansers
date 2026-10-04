@@ -550,7 +550,9 @@ func _players_state() -> Array:
 			cds.append(p.ability_system.get_cooldown_remaining(id))
 		out.append([slot, p.display_name, p.global_position, p.rotation.y, p.stats.health, p.stats.max_health,
 			p.stats.shield, p.stats.rage, p.is_dead, p.revive_progress, p.ai_controlled, p.net_input_seq,
-			p.dodge_cooldown_remaining, p.stats.aura_remaining, levels, cds, p.character_id])
+			p.dodge_cooldown_remaining, p.stats.aura_remaining, levels, cds, p.character_id,
+			p.stats.bonus_move_speed, p.stats.bonus_attack_speed, p.stats.bonus_crit, p.stats.equipment_power,
+			p.speed_mult()])
 	return out
 
 
@@ -603,6 +605,8 @@ func rpc_welcome(slot: int, state: Dictionary) -> void:
 	local_player.net_target_position = state.position
 	_apply_players(state.players, true)
 	_apply_world(state.world)
+	# 主机上的这名玩家默认不自动施放：把本地设置告诉主机，否则要按两次 T 才生效
+	send_action(Action.AUTO_CAST, int(local_player.auto_cast))
 	print("[net] welcomed as slot %d" % slot)
 
 
@@ -629,7 +633,7 @@ func rpc_world(state: Array) -> void:
 		_apply_world(state)
 
 
-@rpc("authority", "call_remote", "reliable")
+@rpc("authority", "call_remote", "unreliable_ordered", 3)
 func rpc_fx(events: Array) -> void:
 	_count_in(events)
 	for ev: Array in events:
@@ -692,6 +696,14 @@ func _apply_players(states: Array, snap: bool) -> void:
 		p.revive_progress = st[9]
 		p.stats.aura_remaining = st[13]
 		_apply_skills(p, st[14], st[15])
+		# 同步属性加成（升级获得的移速/攻速/暴击/装备强化）
+		if st.size() > 17:
+			p.stats.bonus_move_speed = st[17]
+			p.stats.bonus_attack_speed = st[18]
+			p.stats.bonus_crit = st[19]
+			p.stats.equipment_power = st[20]
+		if st.size() > 21:
+			p.net_speed_mult = st[21]
 		if is_me:
 			p.server_ack(st[11], st[2])
 			_max_correction = maxf(_max_correction * 0.99, p.last_prediction_error)
@@ -716,6 +728,9 @@ func _apply_skills(p: CharacterBody3D, levels: PackedByteArray, cds: PackedFloat
 		var id: String = pool[i]
 		var lv: int = levels[i]
 		if lv <= 0:
+			# 主机移除了这个技能（替换、重置），客户端也要移除，否则 UI 显示旧技能冷却卡住
+			if p.ability_system.get_skill(id) != null:
+				p.ability_system.remove_skill(id)
 			continue
 		if p.ability_system.get_skill(id) == null:
 			p.ability_system.add_skill(SkillFactory.create(id))

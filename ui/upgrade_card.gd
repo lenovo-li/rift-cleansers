@@ -120,7 +120,17 @@ func set_choice(choice: Dictionary, index: int) -> void:
 ## 徽记文字：技能 / 被动名称的第一个字。
 static func _glyph(choice: Dictionary) -> String:
 	var id: String = choice.get("id", "")
-	var name: String = ItemCatalog.passive_name(id) if choice.get("type", "") == "passive" else SkillFactory.display_name(id)
+	var type: String = choice.get("type", "")
+	var name: String = ""
+	match type:
+		"passive":
+			name = ItemCatalog.passive_name(id)
+		"stat_boost", "equip_buff", "heal":
+			# 属性加成、装备强化、治疗：用标题首字
+			name = choice.get("title", "?")
+		_:
+			# 技能类型：skill_new, skill_up, skill_swap
+			name = SkillFactory.display_name(id.split("→")[-1])  # 替换类型 id 是 "旧→新"，显示新技能
 	return name.substr(0, 1) if not name.is_empty() else "?"
 
 

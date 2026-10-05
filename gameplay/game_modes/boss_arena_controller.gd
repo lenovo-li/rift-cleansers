@@ -34,7 +34,7 @@ func setup_arena_mode(game_scene: Node, selected_skills: Array[String]) -> void:
 		director.process_mode = Node.PROCESS_MODE_DISABLED
 	
 	# 创建 Boss 竞技场 HUD
-	var ui_layer: Control = game_scene.get_node("UI")
+	var ui_layer: Node = game_scene.get_node("UI")
 	arena_hud = BossArenaHUDScript.new()
 	arena_hud.arena_mode = arena_mode
 	# 放置在右上角

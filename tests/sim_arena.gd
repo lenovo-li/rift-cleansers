@@ -79,7 +79,7 @@ func _report_final() -> void:
 	print("[arena_test]   Boss存活: %d" % bosses_alive)
 	print("[arena_test]   小怪总数: %d / 50" % minions)
 	
-	var player: Node = root.get_first_node_in_group("players")
+	var player: Node = root.get_tree().get_first_node_in_group("players")
 	if player != null:
 		var ability_system = player.get("ability_system")
 		if ability_system != null:

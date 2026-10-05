@@ -7,7 +7,7 @@ var _boss_alive_label: Label
 var _minion_label: Label
 var _next_boss_label: Label
 
-var arena_mode: RefCounted = null  # BossArenaMode 引用
+var arena_mode: Node = null  # BossArenaMode 引用
 
 
 func _ready() -> void:

@@ -8,6 +8,7 @@ class_name NetSession extends Node
 signal toast_received(text: String)
 signal upgrade_choices_received(choices: Array, remaining: int, can_refresh_count: int)
 signal game_over_received(reason: String, victory: bool)
+signal arena_stats_received(stats: Dictionary)
 
 enum Action { SKILL, DODGE, UPGRADE, AUTO_CAST, REFRESH_UPGRADE }
 
@@ -626,14 +627,23 @@ func _players_state() -> Array:
 	return out
 
 
-## [时间, 等级, 经验, 进行中, 击杀, 敌人数, Boss信息, {slot: [装备{id: 品质}, 被动, 强化{id: 等级}]}]
+## [时间, 等级, 经验, 进行中, 击杀, 敌人数, Boss信息, {slot: [装备{id: 品质}, 被动, 强化{id: 等级}]}, 掉落物, 竞技场状态]
 func _world_state() -> Array:
 	var loadouts: Dictionary = {}
 	for slot: int in players_by_slot:
 		var p: CharacterBody3D = players_by_slot[slot]
 		loadouts[slot] = [p.stats.equipment, p.stats.passives.keys(), p.stats.equipment_enhance]
+
+	# Boss竞技场状态（如果启用）
+	var arena_stats: Dictionary = {}
+	var arena_controller: Node = scene.get_node_or_null("BossArena")
+	if arena_controller != null:
+		var arena_mode: Node = arena_controller.get("arena_mode")
+		if arena_mode != null:
+			arena_stats = arena_mode.get_stats()
+
 	return [session.get_game_time(), session.get_player_level(), session.get_player_exp(), session.is_running,
-		spawner.kills, spawner.get_enemy_count(), spawner.get_boss_info(), loadouts, _pickups_state()]
+		spawner.kills, spawner.get_enemy_count(), spawner.get_boss_info(), loadouts, _pickups_state(), arena_stats]
 
 
 func _pickups_state() -> Array:
@@ -842,6 +852,9 @@ func _apply_world(w: Array) -> void:
 		p.stats.equipment_enhance = loadouts[slot][2] if loadouts[slot].size() > 2 else {}
 		p.stats.refresh_quality_bonus()
 	_apply_pickups(w[8])
+	# Boss竞技场状态同步
+	if w.size() > 9 and not w[9].is_empty():
+		_apply_arena_stats(w[9])
 
 
 func _apply_pickups(list: Array) -> void:
@@ -863,6 +876,11 @@ func _apply_pickups(list: Array) -> void:
 			if is_instance_valid(_pickup_views[id]):
 				_pickup_views[id].queue_free()
 			_pickup_views.erase(id)
+
+
+## 客户端：转发主机的 Boss 竞技场统计（HUD 显示用，客户端不运行竞技场逻辑）。
+func _apply_arena_stats(stats: Dictionary) -> void:
+	arena_stats_received.emit(stats)
 
 
 ## 回放主机录下的特效/音效/生成事件（只显示，不结算）。

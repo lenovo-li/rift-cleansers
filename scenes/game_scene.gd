@@ -60,7 +60,9 @@ func _ready() -> void:
 	_spawner.boss_spawned.connect(_on_boss_spawned)
 	_spawner.boss_defeated.connect(func(boss_name: String, is_final: bool) -> void:
 		SfxManager.play(self, "wave_complete")  # 一轮 Boss 波次结束
-		if is_final:
+		if _arena_controller != null:
+			_broadcast_toast("击败了%s！" % boss_name)  # 竞技场胜负由 BossArenaMode 判定（8 个 Boss）
+		elif is_final:
 			_session.end_game("击败了全部 Boss！", true)
 		else:
 			_broadcast_toast("击败了%s！（%d/%d）" % [boss_name, _spawner.boss_defeats, SpawnDirector.BOSS_TIMES.size()]))
@@ -82,10 +84,6 @@ func _ready() -> void:
 	register_player(_player)
 	_player.died.connect(func(_reason: String) -> void: _local_downed = true)
 	
-	# Boss 竞技场：应用选定的技能
-	if _arena_controller != null:
-		_arena_controller.apply_selected_skills(_player)
-	
 	Achievements.on_unlocked = func(_id: String, title: String) -> void:
 		_hud.show_toast("成就解锁：%s" % title, 3.0)
 	SkillVfx.reset_counters()
@@ -99,20 +97,31 @@ func _ready() -> void:
 		reporter.name = "NetTestReporter"
 		add_child(reporter)
 
+		# Boss竞技场：客户端不运行竞技场逻辑，收到主机统计时再创建 HUD
+		if NetConfig.is_client():
+			net.arena_stats_received.connect(_on_arena_stats_received)
+
 	await get_tree().process_frame
 	if NetConfig.is_client():
 		return  # 时间、等级、刷怪都来自主机
-	_session.exp_bonus = Talents.bonus(_player.talent_ranks, _player.character_id, "wisdom")
-	
+
 	# Boss 竞技场模式：启动
 	if _arena_controller != null:
+		var arena_mode: Node = _arena_controller.get("arena_mode")
+		if arena_mode != null:
+			# 设置玩家数量提供者
+			arena_mode.player_count_provider = func() -> int: return PlayerQuery.all(get_tree()).size()
+			# 应用经验倍率（在这里设置，避免被Talents的wisdom覆盖）
+			_session.exp_bonus = Talents.bonus(_player.talent_ranks, _player.character_id, "wisdom")
+			_session.exp_bonus += 0.8  # Boss竞技场额外+0.8倍
 		_arena_controller.start_arena_mode()
 	else:
 		# 普通模式：使用 SpawnDirector
+		_session.exp_bonus = Talents.bonus(_player.talent_ranks, _player.character_id, "wisdom")
 		_director.initialize(_session)
 		_director.player_count_provider = func() -> int: return PlayerQuery.all(get_tree()).size()
 		_session.player_count_provider = _director.player_count_provider
-	
+
 	_session.start_game()
 	SfxManager.play(self, "wave_start")  # 开局音效
 	var keys: PackedStringArray = []
@@ -157,6 +166,10 @@ func _exit_tree() -> void:
 
 ## 玩家加入场景时调用（本地玩家、主机上的远程玩家）。
 func register_player(p: CharacterBody3D) -> void:
+	# Boss 竞技场：为所有玩家应用选定的技能（包括远程玩家）
+	if _arena_controller != null:
+		_arena_controller.apply_selected_skills(p)
+
 	p.died.connect(func(_reason: String) -> void: _on_player_down(p))
 	p.equipment_added.connect(func(id: String) -> void:
 		var q: int = p.stats.equipment_quality(id)
@@ -285,6 +298,25 @@ func _on_boss_spawned(boss: Boss) -> void:
 		SfxManager.play_at(self, "boss_roar", boss.global_position)
 		HitStop.trigger(get_tree(), 0.08)
 		_broadcast_toast("%s 进入第 %d 阶段：%s" % [boss.get_display_name(), phase, Boss.phase_hint(boss.variant, phase)]))
+
+
+## 客户端：第一次收到主机的竞技场统计时创建 HUD，之后只刷新数据。
+var _client_arena_hud: Control = null
+const BossArenaHUDScript: GDScript = preload("res://ui/boss_arena_hud.gd")
+
+func _on_arena_stats_received(stats: Dictionary) -> void:
+	if _client_arena_hud == null:
+		_client_arena_hud = BossArenaHUDScript.new()
+		_client_arena_hud.anchor_left = 1.0
+		_client_arena_hud.anchor_top = 0.0
+		_client_arena_hud.anchor_right = 1.0
+		_client_arena_hud.anchor_bottom = 0.0
+		_client_arena_hud.offset_left = -320
+		_client_arena_hud.offset_top = 10
+		_client_arena_hud.offset_right = -10
+		_client_arena_hud.offset_bottom = 80
+		$UI.add_child(_client_arena_hud)
+	_client_arena_hud.update_client_stats(stats)
 
 
 ## Boss 竞技场：创建控制器（替代 SpawnDirector 的刷怪节奏、HUD 扩展、技能预配置）。

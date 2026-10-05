@@ -68,6 +68,8 @@ static func parse_cmdline() -> bool:
 				map_id = m
 		elif arg == "--bot":
 			bot = true
+		elif arg == "--arena":
+			BossArenaConfig.is_arena_mode = true  # 主机 / 单人开 Boss 竞技场（客户端由主机决定）
 		elif arg == "--p2p-host":
 			mode = Mode.HOST
 			p2p = true

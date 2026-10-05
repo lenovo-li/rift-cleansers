@@ -77,7 +77,11 @@ func _ready() -> void:
 	box.add_child(_desc)
 	_update_char_buttons()
 	_single_btn = _button(box, "单人游戏", _on_single)
-	_button(box, "Boss 竞技场", _on_boss_arena)
+	var arena_row: HBoxContainer = HBoxContainer.new()
+	arena_row.add_theme_constant_override("separation", 12)
+	box.add_child(arena_row)
+	_button(arena_row, "Boss竞技场 单人", _on_boss_arena).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(arena_row, "Boss竞技场 联机", _on_boss_arena_host).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var p2p_row: HBoxContainer = HBoxContainer.new()
 	p2p_row.add_theme_constant_override("separation", 12)
 	box.add_child(p2p_row)
@@ -179,11 +183,25 @@ func _update_char_buttons() -> void:
 
 func _on_single() -> void:
 	NetConfig.reset()
+	BossArenaConfig.reset()
 	_start()
 
 
 func _on_boss_arena() -> void:
+	_prepare_boss_arena()
 	NetConfig.reset()
+	_start()
+
+
+func _on_boss_arena_host() -> void:
+	_prepare_boss_arena()
+	_read_common()
+	NetConfig.mode = NetConfig.Mode.HOST
+	_start()
+
+
+func _prepare_boss_arena() -> void:
+	"""准备Boss竞技场配置（单人和联机共用）"""
 	_read_common()
 	# 简化流程：直接使用预设技能进入Boss竞技场
 	# TODO: 后续添加完整的技能选择UI
@@ -198,17 +216,18 @@ func _on_boss_arena() -> void:
 			BossArenaConfig.selected_skills.append(s)
 	BossArenaConfig.is_arena_mode = true
 	print("[Menu] Boss竞技场：使用技能 %s" % str(BossArenaConfig.selected_skills))
-	_start()
 
 
 func _on_host() -> void:
 	_read_common()
+	BossArenaConfig.reset()
 	NetConfig.mode = NetConfig.Mode.HOST
 	_start()
 
 
 func _on_join() -> void:
 	_read_common()
+	BossArenaConfig.reset()
 	NetConfig.mode = NetConfig.Mode.CLIENT
 	NetConfig.address = _addr_edit.text.strip_edges()
 	_start()
@@ -217,6 +236,7 @@ func _on_join() -> void:
 ## P2P 房主：直接进游戏，游戏里弹出邀请面板（暂停中）。
 func _on_p2p_host() -> void:
 	_read_common()
+	BossArenaConfig.reset()
 	NetConfig.mode = NetConfig.Mode.HOST
 	NetConfig.p2p = true
 	_start()

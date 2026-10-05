@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--seconds", type=int, default=60)
     ap.add_argument("--host-map", default="", help="主机用的地图；客户端保持默认，验证换图握手")
     ap.add_argument("--p2p", action="store_true", help="用 WebRTC P2P 代替 ENet")
+    ap.add_argument("--arena", action="store_true", help="主机开 Boss 竞技场模式")
     opt = ap.parse_args()
     tmp = tempfile.mkdtemp(prefix="net_smoke_")
     sig = os.path.join(tmp, "signal").replace("\\", "/")
@@ -55,6 +56,8 @@ def main():
     kill_at, gap = opt.seconds * 0.4, 6.0
 
     host_map = ["--map=" + opt.host_map] if opt.host_map else []
+    if opt.arena:
+        host_map.append("--arena")
     host, hlog = launch(opt.godot, host_mode + ["--name=主机", "--net-report=" + host_rep,
                                     "--quit-after=%d" % (opt.seconds + 5)] + common + host_map, os.path.join(tmp, "host.log"))
     time.sleep(3.0)

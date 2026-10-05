@@ -15,9 +15,9 @@ signal victory_achieved(reason: String)
 const FIRST_BOSS_DELAY: float = 10.0
 const BOSS_INTERVAL: float = 120.0  # 2分钟
 const MAX_BOSSES_ALIVE: int = 3
-const MAX_MINIONS_TOTAL: int = 50
-const MAX_MINIONS_ALIVE: int = 10
-const MINION_SPAWN_INTERVAL: float = 10.0  # 每10秒刷2-3只
+const MAX_MINIONS_TOTAL: int = 150  # 增加到150只总数
+const MAX_MINIONS_ALIVE: int = 30   # 同时30只存活
+const MINION_SPAWN_INTERVAL: float = 5.0  # 每5秒刷4-6只
 const VICTORY_TIME: float = 900.0  # 15分钟
 const VICTORY_BOSS_KILLS: int = 8
 
@@ -35,6 +35,7 @@ const HYBRID_BOSSES: Array[String] = ["rotwood_treant"]
 var is_active: bool = false
 var game_session: GameSession = null
 var spawner: Node3D = null
+var player_count_provider: Callable = Callable()  # 提供玩家数量的回调
 
 var boss_timer: float = FIRST_BOSS_DELAY
 var minion_timer: float = 5.0  # 第一波小怪稍晚一点
@@ -144,24 +145,29 @@ func _pick_boss_type() -> String:
 func _spawn_minions() -> void:
 	if spawner == null:
 		return
-	
+
 	# 计算当前存活小怪数量
 	var current_alive: int = _count_alive_minions()
-	
-	if current_alive >= MAX_MINIONS_ALIVE:
+
+	# 获取玩家数量，动态调整小怪上限
+	var player_count: int = int(player_count_provider.call()) if player_count_provider.is_valid() else 1
+	player_count = maxi(1, player_count)
+	var scaled_max_alive: int = MAX_MINIONS_ALIVE + 10 * (player_count - 1)  # 每多一个玩家+10只
+
+	if current_alive >= scaled_max_alive:
 		return
-	
-	# 每次刷2-3只
-	var count: int = mini(_rng.randi_range(2, 3), MAX_MINIONS_TOTAL - minions_spawned_total)
-	count = mini(count, MAX_MINIONS_ALIVE - current_alive)
-	
+
+	# 每次刷4-6只
+	var count: int = mini(_rng.randi_range(4, 6), MAX_MINIONS_TOTAL - minions_spawned_total)
+	count = mini(count, scaled_max_alive - current_alive)
+
 	if count <= 0:
 		return
-	
+
 	for i in count:
 		_spawn_single_minion()
 		minions_spawned_total += 1
-	
+
 	if minions_spawned_total >= MAX_MINIONS_TOTAL:
 		print("[BossArenaMode] 小怪已达上限(%d)，停止刷怪" % MAX_MINIONS_TOTAL)
 
@@ -208,16 +214,23 @@ func _count_alive_minions() -> int:
 func _on_boss_spawned(boss: Boss) -> void:
 	if not is_active:
 		return
-	
+
 	# 应用Boss竞技场的数值调整
-	boss.health_scale *= 1.3  # 血量1.3倍
-	boss.damage_mult = 2.0    # 伤害2.0倍
+	# 注意：spawn_boss_arena已经应用了coop_scale，health_scale已经在_ready中应用过
+	# 我们需要额外乘以1.3倍，所以重新计算血量
+	var arena_health_mult: float = 1.3
+	boss.max_health *= arena_health_mult
+	boss.current_health = boss.max_health
+	boss.damage_mult = 2.0    # 竞技场伤害2.0倍
 	boss.allow_summons = false  # 禁止召唤（小怪总数受控）
-	# 经验倍率在GameSession中处理
-	
+
 	bosses_alive.append(boss)
 	boss_spawned.emit(boss, boss_spawn_count)
-	
+
+	var player_count: int = int(player_count_provider.call()) if player_count_provider.is_valid() else 1
+	print("[BossArenaMode] Boss生成：玩家数=%d, 血量=%.0f, 伤害倍率=%.1f" % [
+		player_count, boss.max_health, boss.damage_mult])
+
 	# 监听Boss死亡
 	if not boss.died.is_connected(_on_boss_died):
 		boss.died.connect(func(_e: Enemy) -> void: _on_boss_died(boss))

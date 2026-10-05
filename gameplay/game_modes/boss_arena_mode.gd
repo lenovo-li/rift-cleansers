@@ -173,7 +173,7 @@ func _spawn_single_minion() -> void:
 	# 70% 基础，20% 远程，10% 精英
 	var roll: float = _rng.randf()
 	var enemy_id: String = "zombie"
-	var elite_mods: Array[String] = []
+	var elite_mods: Array = []
 	
 	if roll < 0.7:
 		# 基础小怪
@@ -192,13 +192,15 @@ func _spawn_single_minion() -> void:
 
 
 func _count_alive_minions() -> int:
-	if spawner == null or not spawner.has_method("get_child_count"):
+	if spawner == null:
 		return 0
 	
 	var count: int = 0
 	for child in spawner.get_children():
-		if child is Enemy and not (child is Boss) and (child as Enemy).is_alive:
-			count += 1
+		if child is Enemy and not (child is Boss):
+			var e: Enemy = child as Enemy
+			if e.is_alive:
+				count += 1
 	
 	return count
 

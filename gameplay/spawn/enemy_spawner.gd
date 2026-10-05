@@ -63,7 +63,8 @@ func _ready() -> void:
 				spawn_enemy(id, [str(mods)] if not str(mods).is_empty() else [])
 		)
 		_director.boss_requested.connect(spawn_boss)
-	spawn_enemies(initial_count)
+	if not BossArenaConfig.is_arena_mode:  # 竞技场的小怪全部由 BossArenaMode 计数生成
+		spawn_enemies(initial_count)
 
 
 ## 兼容旧接口：生成 count 只腐尸。
@@ -178,7 +179,7 @@ func _random_player_position() -> Vector3:
 
 
 func _on_boss_summon(enemy_id: String, count: int, elite_mods: Array, center: Vector3) -> void:
-	for i in count:
+	for _i in count:
 		spawn_enemy(enemy_id, elite_mods, center, 4.0 + randf() * 3.0)
 	SkillVfx.pulse_ring(get_parent(), center, 7.0, Color(0.6, 0.1, 0.2, 0.4), 0.5)
 

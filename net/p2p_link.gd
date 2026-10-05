@@ -51,10 +51,10 @@ var _log_lines: PackedStringArray = []
 var _log_start: float = 0.0
 
 
-## RPC 用到的通道 1-3（unreliable_ordered），两端配置必须一致。
+## RPC 用到的通道 1-4（unreliable_ordered），两端配置必须一致。
 static func channels() -> Array:
 	return [MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED,
-		MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED]
+		MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED]
 
 
 static func create_host_peer() -> WebRTCMultiplayerPeer:

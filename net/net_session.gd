@@ -16,6 +16,7 @@ const ProjectileScript: GDScript = preload("res://gameplay/actors/enemy_projecti
 const HazardScript: GDScript = preload("res://gameplay/actors/hazard_zone.gd")
 const BlastScript: GDScript = preload("res://gameplay/actors/delayed_blast.gd")
 const PickupScript: GDScript = preload("res://gameplay/loot/pickup.gd")
+const PerPeerBudget: GDScript = preload("res://net/per_peer_budget.gd")
 const PLAYER_INTERVAL: float = 0.05
 const ENEMY_INTERVAL: float = 0.1
 const WORLD_INTERVAL: float = 0.1
@@ -42,6 +43,7 @@ var welcomed: bool = false
 
 var _peer_by_slot: Dictionary = {}     # 主机：slot -> peer id
 var _slot_by_peer: Dictionary = {}     # 主机：peer id -> slot
+var _peer_budgets: Dictionary = {}      # 主机：peer id -> PerPeerBudget
 var _disconnect_timers: Dictionary = {}  # 主机：slot -> 剩余托管秒数
 var _pending_upgrades: Dictionary = {}   # 主机：slot -> 待选次数
 var _offered: Dictionary = {}            # 主机：slot -> 当前五个选项
@@ -62,6 +64,17 @@ var _rate_out: float = 0.0
 var _rate_in: float = 0.0
 var _rate_timer: float = 0.0
 var _max_correction: float = 0.0
+## 诊断：每个 RPC 方法发送的字节数（每秒统计）
+var _bytes_by_method: Dictionary = {}
+var _rate_by_method: Dictionary = {}
+## P2P 背压跳过的快照数（累计）
+var _dropped_sends: int = 0
+## P2P 发送缓冲超过这么多字节时,跳过可丢弃的快照（降低到 4KB，避免延迟累积）
+const P2P_SEND_BUDGET: int = 4 * 1024
+## 缓冲区超过这个值时，主动降低敌人快照频率（拥塞控制）
+const P2P_CONGEST_THRESHOLD: int = 8 * 1024
+## 可丢弃的消息：都是周期快照或纯表现，丢一帧下一帧会补上。输入（客户端发）也在内：主机会沿用上一条。
+const DROPPABLE_RPCS: Array[StringName] = [&"rpc_players", &"rpc_enemies", &"rpc_world", &"rpc_fx", &"rpc_input"]
 
 
 func is_host() -> bool:
@@ -188,6 +201,10 @@ func _physics_process(delta: float) -> void:
 		_timers[k] += delta
 	if is_host():
 		_check_heartbeats()
+		# 主机：更新每个客户端的预算
+		for peer: int in _peer_budgets:
+			var budget: PerPeerBudget = _peer_budgets[peer]
+			budget.update(delta)
 		_host_tick(delta)
 	else:
 		_client_tick()
@@ -223,13 +240,33 @@ func _send(peer: int, method: StringName, args: Array) -> void:
 
 func _send_now(peer: int, method: StringName, args: Array) -> void:
 	var size: int = var_to_bytes(args).size()
-	if peer == 0:
-		for p: int in _slot_by_peer:
-			_bytes_out += size
-			callv("rpc_id", [p, method] + args)
-	else:
+	var droppable: bool = DROPPABLE_RPCS.has(method)
+	for p: int in (_slot_by_peer.keys() if peer == 0 else [peer]):
+		# 预算控制：可丢弃的消息检查预算，超出则跳过
+		var budget: PerPeerBudget = _peer_budgets.get(p)
+		if budget != null and droppable and not budget.try_spend(size):
+			_dropped_sends += 1
+			continue
+		# P2P 背压：发送缓冲区积压时跳过可丢弃的快照（下一帧会发新的），不让缓冲越积越多拖慢 ping 和可靠消息
+		if droppable and _p2p_buffered(p) > P2P_SEND_BUDGET:
+			_dropped_sends += 1
+			continue
 		_bytes_out += size
-		callv("rpc_id", [peer, method] + args)
+		_bytes_by_method[method] = int(_bytes_by_method.get(method, 0)) + size
+		callv("rpc_id", [p, method] + args)
+
+
+## WebRTC：发给 peer 的所有数据通道里还没发出去的字节数（ENet 返回 0）。
+## WebRTC 的通道共用一条带拥塞控制的连接，「不可靠」通道发不出去时也是排队而不是丢弃。
+func _p2p_buffered(peer: int) -> int:
+	var rtc: WebRTCMultiplayerPeer = multiplayer.multiplayer_peer as WebRTCMultiplayerPeer
+	if rtc == null or not rtc.has_peer(peer):
+		return 0
+	var total: int = 0
+	for ch: Variant in rtc.get_peer(peer).get("channels", []):
+		if ch is WebRTCDataChannel:
+			total += (ch as WebRTCDataChannel).get_buffered_amount()
+	return total
 
 
 func _flush_outbox() -> void:
@@ -249,8 +286,11 @@ func _update_rates(delta: float) -> void:
 	if _rate_timer >= 1.0:
 		_rate_out = _bytes_out / _rate_timer
 		_rate_in = _bytes_in / _rate_timer
+		for method: String in _bytes_by_method:
+			_rate_by_method[method] = float(_bytes_by_method[method]) / _rate_timer
 		_bytes_out = 0
 		_bytes_in = 0
+		_bytes_by_method.clear()
 		_rate_timer = 0.0
 
 
@@ -262,20 +302,47 @@ func _host_tick(delta: float) -> void:
 	if _slot_by_peer.is_empty():
 		_fx_batch.clear()
 		return
-	if not _fx_batch.is_empty():
-		_send(0, &"rpc_fx", [_fx_batch])
-		_fx_batch = []
+	# P2P 拥塞检测：缓冲区积压超过阈值时降低敌人快照频率
+	var congested: bool = false
+	if multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
+		for p: int in _slot_by_peer:
+			if _p2p_buffered(p) > P2P_CONGEST_THRESHOLD:
+				congested = true
+				break
 	if _timers.player >= PLAYER_INTERVAL:
+		# 特效跟玩家状态一起 20 次/秒打包（原来每帧一包，P2P 下每包的协议开销不小）
+		if not _fx_batch.is_empty():
+			_send(0, &"rpc_fx", [_fx_batch])
+			_fx_batch = []
 		_timers.player = 0.0
 		_send(0, &"rpc_players", [_players_state()])
 	if _timers.world >= WORLD_INTERVAL:
 		_timers.world = 0.0
 		_send(0, &"rpc_world", [_world_state()])
-	if _timers.enemy >= ENEMY_INTERVAL:
+	# 拥塞时降低敌人快照频率：从 10Hz 降到 5Hz
+	var enemy_interval: float = ENEMY_INTERVAL * (2.0 if congested else 1.0)
+	if _timers.enemy >= enemy_interval:
 		_timers.enemy = 0.0
 		var enemies: Array = get_tree().get_nodes_in_group("enemies")
-		for i in range(0, enemies.size(), ENEMY_CHUNK):
-			_send(0, &"rpc_enemies", [NetCodec.encode_enemies(enemies.slice(i, i + ENEMY_CHUNK))])
+		# 按每个客户端单独过滤和发送（视野裁剪）
+		for peer: int in _slot_by_peer:
+			var budget: PerPeerBudget = _peer_budgets.get(peer)
+			if budget == null:
+				continue
+			var slot: int = int(_slot_by_peer.get(peer, 0))
+			var player: CharacterBody3D = players_by_slot.get(slot)
+			if player != null:
+				budget.last_player_pos = player.global_position
+			var visible_enemies: Array = []
+			for e: Node3D in enemies:
+				var is_elite: bool = e.has_method("get") and not String(e.get("elite_mod")).is_empty()
+				var is_boss: bool = e.is_in_group("boss")
+				if budget.is_enemy_visible(e, is_elite, is_boss):
+					visible_enemies.append(e)
+			# 分块发送视野内的敌人
+			for i in range(0, visible_enemies.size(), ENEMY_CHUNK):
+				var chunk: Array = visible_enemies.slice(i, i + ENEMY_CHUNK)
+				_send(peer, &"rpc_enemies", [NetCodec.encode_enemies(chunk)])
 
 
 func _client_tick() -> void:
@@ -335,6 +402,9 @@ func rpc_hello(token: String, display: String, char_id: String = CharacterCatalo
 		_slot_by_peer.erase(stale)  # 旧连接还没超时就重连了：旧 peer 之后的掉线事件不再影响这个槽位
 	_slot_by_peer[peer] = slot
 	_peer_by_slot[slot] = peer
+	# 为新客户端创建预算控制器
+	if not _peer_budgets.has(peer) and multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
+		_peer_budgets[peer] = PerPeerBudget.new(peer, slot)
 	_heard(peer)
 	var player: CharacterBody3D = players_by_slot.get(slot)
 	if player == null:
@@ -426,6 +496,7 @@ func _spawn_remote(slot: int, display: String, char_id: String, talents: Diction
 func _on_peer_disconnected(peer: int) -> void:
 	var slot: int = int(_slot_by_peer.get(peer, -1))
 	_slot_by_peer.erase(peer)
+	_peer_budgets.erase(peer)  # 清除预算控制器
 	_last_heard.erase(peer)
 	if slot < 0 or int(_peer_by_slot.get(slot, 0)) != peer:
 		return
@@ -633,7 +704,7 @@ func rpc_world(state: Array) -> void:
 		_apply_world(state)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered", 3)
+@rpc("authority", "call_remote", "unreliable_ordered", 4)
 func rpc_fx(events: Array) -> void:
 	_count_in(events)
 	for ev: Array in events:
@@ -886,6 +957,23 @@ func debug_text() -> String:
 	if is_client():
 		lines.append("往返 %.0f ms  预测误差 %.2f m  敌人视图 %d" % [ping_ms, _max_correction,
 				enemy_views.count() if enemy_views else 0])
+	# 主机：显示各 RPC 发送速率（找出流量瓶颈）
+	if is_host() and not _rate_by_method.is_empty():
+		var top: Array = _rate_by_method.keys()
+		top.sort_custom(func(a: String, b: String) -> bool: return _rate_by_method[a] > _rate_by_method[b])
+		for method: String in top.slice(0, 3):  # 前3名
+			lines.append("  %s: %.1f KB/s" % [method, _rate_by_method[method] / 1024.0])
+	# 主机 P2P：显示发送缓冲区积压情况
+	if is_host() and multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
+		var max_buf: int = 0
+		var min_budget: float = 999999.0
+		for p: int in _slot_by_peer:
+			max_buf = maxi(max_buf, _p2p_buffered(p))
+			var budget: PerPeerBudget = _peer_budgets.get(p)
+			if budget != null:
+				min_budget = minf(min_budget, budget.budget_remaining)
+		if max_buf > 0 or _dropped_sends > 0:
+			lines.append("  P2P 缓冲 %.1f KB  跳帧 %d  最低预算 %.1f KB" % [max_buf / 1024.0, _dropped_sends, min_budget / 1024.0])
 	for slot: int in players_by_slot:
 		var p: CharacterBody3D = players_by_slot[slot]
 		var extra: String = ""
@@ -915,4 +1003,5 @@ func report() -> Dictionary:
 		"enemy_views": enemy_views.count() if enemy_views else -1,
 		"boss_hp": boss.get("hp", -1.0), "boss_phase": boss.get("phase", 0), "players": players,
 		"ping": ping_ms, "pred_error": _max_correction, "fps": Engine.get_frames_per_second(), "kb_in": _rate_in / 1024.0, "kb_out": _rate_out / 1024.0,
+		"rpc_rates": _rate_by_method.duplicate(),
 	}

@@ -986,12 +986,11 @@ func apply_net_input(seq: int, move: Vector3, p_facing: Vector3, aim: Vector3 = 
 
 
 ## 主机每个物理帧取一条排队的输入；积压太多（卡顿后一下子到了一批）时丢掉最旧的追上。
-## 队列空时这一帧不移动：沿用上一条会比客户端多走一帧，客户端随后被往回拉。
+## 队列空时沿用上一条输入（net_move 不变）：远程联机输入是一阵一阵到的，空了就停会让角色走走停停、客户端被反复拉回。
 func _consume_net_input() -> void:
 	while _net_inputs.size() > NET_INPUT_MAX_BACKLOG:
 		_net_inputs.pop_front()
 	if _net_inputs.is_empty():
-		net_move = Vector3.ZERO
 		return
 	var inp: Array = _net_inputs.pop_front()
 	net_input_seq = inp[0]

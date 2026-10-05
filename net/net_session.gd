@@ -326,19 +326,18 @@ func _host_tick(delta: float) -> void:
 		var enemies: Array = get_tree().get_nodes_in_group("enemies")
 		# 按每个客户端单独过滤和发送（视野裁剪）
 		for peer: int in _slot_by_peer:
+			# 没有预算控制器（ENet）时发全部敌人
 			var budget: PerPeerBudget = _peer_budgets.get(peer)
-			if budget == null:
-				continue
-			var slot: int = int(_slot_by_peer.get(peer, 0))
-			var player: CharacterBody3D = players_by_slot.get(slot)
-			if player != null:
-				budget.last_player_pos = player.global_position
-			var visible_enemies: Array = []
-			for e: Node3D in enemies:
-				var is_elite: bool = e.has_method("get") and not String(e.get("elite_mod")).is_empty()
-				var is_boss: bool = e.is_in_group("boss")
-				if budget.is_enemy_visible(e, is_elite, is_boss):
-					visible_enemies.append(e)
+			var visible_enemies: Array = enemies
+			if budget != null:
+				var player: CharacterBody3D = players_by_slot.get(int(_slot_by_peer.get(peer, 0)))
+				if player != null:
+					budget.last_player_pos = player.global_position
+				visible_enemies = []
+				for e: Node3D in enemies:
+					var is_elite: bool = not String(e.get("elite_mod")).is_empty()
+					if budget.is_enemy_visible(e, is_elite, e.is_in_group("boss")):
+						visible_enemies.append(e)
 			# 分块发送视野内的敌人
 			for i in range(0, visible_enemies.size(), ENEMY_CHUNK):
 				var chunk: Array = visible_enemies.slice(i, i + ENEMY_CHUNK)

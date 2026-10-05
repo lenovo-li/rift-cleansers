@@ -130,7 +130,12 @@ static func _glyph(choice: Dictionary) -> String:
 			name = choice.get("title", "?")
 		_:
 			# 技能类型：skill_new, skill_up, skill_swap
-			name = SkillFactory.display_name(id.split("→")[-1])  # 替换类型 id 是 "旧→新"，显示新技能
+			if id.contains("→"):
+				# 替换类型：旧→新
+				name = SkillFactory.display_name(id.split("→")[-1])
+			else:
+				# 新技能或升级
+				name = SkillFactory.display_name(id)
 	return name.substr(0, 1) if not name.is_empty() else "?"
 
 

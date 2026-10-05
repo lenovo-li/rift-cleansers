@@ -105,10 +105,19 @@ func _pick_boss_variant(boss_index: int) -> String:
 
 
 func spawn_boss(boss_index: int) -> Boss:
+	return spawn_boss_arena(boss_index, "")
+
+
+## Boss 竞技场模式专用：可指定 Boss 类型
+func spawn_boss_arena(boss_index: int, boss_id: String = "") -> Boss:
 	var enemy: Node = EnemyScene.instantiate()
 	enemy.set_script(BossScript)
 	var boss: Boss = enemy as Boss
-	var boss_id: String = _pick_boss_variant(boss_index)
+	
+	# 如果没指定boss_id，使用默认序列
+	if boss_id.is_empty():
+		boss_id = _pick_boss_variant(boss_index)
+	
 	# 复制 Boss def 避免修改共享资源
 	var def_copy: EnemyDef = (BOSS_DEFS.get(boss_id, BOSS_DEF) as EnemyDef).duplicate()
 	# 获取当前等级

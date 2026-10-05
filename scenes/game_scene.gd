@@ -27,6 +27,8 @@ var _music: Node = null
 var _music_timer: float = 0.0
 ## 地图随机事件（主机 / 单人）
 var events: EventDirector = null
+## Boss 竞技场控制器
+var _arena_controller: Node = null
 ## 成就用：Boss 登场时间（-1 = 未登场）、词缀、本地玩家是否倒下过
 var _boss_spawn_time: float = -1.0
 var _boss_affix: String = ""
@@ -41,6 +43,12 @@ func _ready() -> void:
 	_music = (load("res://presentation/music_manager.gd") as GDScript).new()
 	_music.name = "Music"
 	add_child(_music)
+	
+	# Boss 竞技场模式检测
+	if BossArenaConfig.is_arena_mode and not NetConfig.is_client():
+		print("[GameScene] Boss 竞技场模式启动")
+		_setup_boss_arena()
+	
 	if not NetConfig.is_client():
 		events = EventDirector.new()
 		events.name = "EventDirector"
@@ -73,6 +81,11 @@ func _ready() -> void:
 		record_runs = false
 	register_player(_player)
 	_player.died.connect(func(_reason: String) -> void: _local_downed = true)
+	
+	# Boss 竞技场：应用选定的技能
+	if _arena_controller != null:
+		_arena_controller.apply_selected_skills(_player)
+	
 	Achievements.on_unlocked = func(_id: String, title: String) -> void:
 		_hud.show_toast("成就解锁：%s" % title, 3.0)
 	SkillVfx.reset_counters()
@@ -90,9 +103,16 @@ func _ready() -> void:
 	if NetConfig.is_client():
 		return  # 时间、等级、刷怪都来自主机
 	_session.exp_bonus = Talents.bonus(_player.talent_ranks, _player.character_id, "wisdom")
-	_director.initialize(_session)
-	_director.player_count_provider = func() -> int: return PlayerQuery.all(get_tree()).size()
-	_session.player_count_provider = _director.player_count_provider
+	
+	# Boss 竞技场模式：启动
+	if _arena_controller != null:
+		_arena_controller.start_arena_mode()
+	else:
+		# 普通模式：使用 SpawnDirector
+		_director.initialize(_session)
+		_director.player_count_provider = func() -> int: return PlayerQuery.all(get_tree()).size()
+		_session.player_count_provider = _director.player_count_provider
+	
 	_session.start_game()
 	SfxManager.play(self, "wave_start")  # 开局音效
 	var keys: PackedStringArray = []
@@ -155,7 +175,11 @@ func _process(delta: float) -> void:
 	# 光标：没有界面时显示十字准星，否则显示系统箭头
 	var in_combat: bool = _pause_menu == null and _invite_panel == null and _game_over_panel == null and not _upgrade_panel.is_open()
 	GameCursor.set_combat(in_combat)
-
+	
+	# Boss 竞技场模式更新
+	if _arena_controller != null and not NetConfig.is_client():
+		_arena_controller.update_arena_mode(delta)
+	
 	_music_timer -= delta
 	if _music_timer <= 0.0 and _session.is_running:
 		_music_timer = 1.0
@@ -261,6 +285,15 @@ func _on_boss_spawned(boss: Boss) -> void:
 		SfxManager.play_at(self, "boss_roar", boss.global_position)
 		HitStop.trigger(get_tree(), 0.08)
 		_broadcast_toast("%s 进入第 %d 阶段：%s" % [boss.get_display_name(), phase, Boss.phase_hint(boss.variant, phase)]))
+
+
+## Boss 竞技场：创建控制器（替代 SpawnDirector 的刷怪节奏、HUD 扩展、技能预配置）。
+func _setup_boss_arena() -> void:
+	var controller_script: GDScript = load("res://gameplay/game_modes/boss_arena_controller.gd") as GDScript
+	_arena_controller = controller_script.new()
+	_arena_controller.name = "BossArena"
+	add_child(_arena_controller)
+	_arena_controller.setup_arena_mode(self, BossArenaConfig.selected_skills)
 
 
 func _on_reaction(reaction: String, pos: Vector3) -> void:

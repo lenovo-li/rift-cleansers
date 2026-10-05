@@ -77,6 +77,7 @@ func _ready() -> void:
 	box.add_child(_desc)
 	_update_char_buttons()
 	_single_btn = _button(box, "单人游戏", _on_single)
+	_button(box, "Boss 竞技场", _on_boss_arena)
 	var p2p_row: HBoxContainer = HBoxContainer.new()
 	p2p_row.add_theme_constant_override("separation", 12)
 	box.add_child(p2p_row)
@@ -179,6 +180,23 @@ func _update_char_buttons() -> void:
 func _on_single() -> void:
 	NetConfig.reset()
 	_start()
+
+
+func _on_boss_arena() -> void:
+	NetConfig.reset()
+	_read_common()
+	# 显示技能选择场景
+	var skill_scene: Control = (load("res://scenes/skill_selection_scene.gd") as GDScript).new()
+	skill_scene.skills_confirmed.connect(func(skills: Array[String]) -> void:
+		# 将选定的技能存储到 NetConfig 的自定义字段
+		# 由于 NetConfig 是静态的，我们使用一个新的静态变量
+		BossArenaConfig.selected_skills = skills
+		BossArenaConfig.is_arena_mode = true
+		skill_scene.queue_free()
+		_start())
+	skill_scene.cancelled.connect(func() -> void:
+		skill_scene.queue_free())
+	add_child(skill_scene)
 
 
 func _on_host() -> void:

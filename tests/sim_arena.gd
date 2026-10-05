@@ -10,7 +10,9 @@ const TEST_DURATION: float = 20.0
 
 func _initialize() -> void:
 	BossArenaConfig.is_arena_mode = true
-	BossArenaConfig.selected_skills = ["shield_bash", "whirlwind", "taunt", "charge", "ground_slam", "reflect_aura"]
+	BossArenaConfig.selected_skills.clear()
+	for s in ["shield_bash", "whirlwind", "taunt", "charge", "ground_slam", "reflect_aura"]:
+		BossArenaConfig.selected_skills.append(s)
 	NetConfig.character_id = "iron_guard"
 	NetConfig.map_id = "ashen_city"
 	print("[arena_test] Boss 竞技场测试启动")

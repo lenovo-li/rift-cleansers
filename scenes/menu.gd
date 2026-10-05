@@ -188,11 +188,14 @@ func _on_boss_arena() -> void:
 	# 简化流程：直接使用预设技能进入Boss竞技场
 	# TODO: 后续添加完整的技能选择UI
 	var char_def: Dictionary = CharacterCatalog.get_def(NetConfig.character_id)
+	BossArenaConfig.selected_skills.clear()
 	if char_def.has("skills") and char_def.skills.size() >= 6:
-		BossArenaConfig.selected_skills = char_def.skills.slice(0, 6)
+		for s in char_def.skills.slice(0, 6):
+			BossArenaConfig.selected_skills.append(s)
 	else:
 		# 回退到角色起始技能
-		BossArenaConfig.selected_skills = char_def.get("starting", [])
+		for s in char_def.get("starting", []):
+			BossArenaConfig.selected_skills.append(s)
 	BossArenaConfig.is_arena_mode = true
 	print("[Menu] Boss竞技场：使用技能 %s" % str(BossArenaConfig.selected_skills))
 	_start()

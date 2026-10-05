@@ -37,12 +37,18 @@ const PHASE_HINTS: Dictionary = {
 	"rotwood_treant": ["", "毒孢子蔓延！", "开始再生！尽快击杀"],
 	"ember_tyrant": ["", "火焰风暴！远离中心", "熔岩之怒！全屏伤害"],
 	"void_reaper": ["", "虚空裂隙！躲开紫色区域", "死亡脉冲！极度危险"],
+	"storm_archer": ["", "螺旋箭阵！找空隙穿过", "追踪箭！绕到障碍物后面"],
+	"void_mage": ["", "五芒星阵！离开星阵中心", "虚空脉冲！躲到石柱后或跑远"],
 }
 
 ## 每 3 分钟一个 Boss 的称号（按 boss_index），最后一个是地图领主
 const TITLES: Array[String] = ["先锋", "督军", "统领", "暴君", "灾厄", "领主"]
 
 var phase: int = 1
+## 技能伤害倍率（Boss 竞技场 2.0）：乘到预警圈、危险区、弹幕和冲锋的伤害上。近战伤害由 def.attack_damage 承担。
+var damage_mult: float = 1.0
+## 是否召唤小怪（Boss 竞技场关闭，保证小怪总数受控）
+var allow_summons: bool = true
 ## 生成前由 EnemySpawner 设置
 var affix: String = ""
 var variant: String = "corrupted_knight"
@@ -128,10 +134,20 @@ func _behavior_velocity(delta: float, dir: Vector3, dist: float) -> Vector3:
 		"rotwood_treant": return _treant(delta, dir, dist)
 		"ember_tyrant": return _ember_tyrant(delta, dir, dist)
 		"void_reaper": return _void_reaper(delta, dir, dist)
+	var custom: Variant = _custom_variant(delta, dir, dist)
+	if custom != null:
+		return custom
 	return _knight(delta, dir, dist)
 
 
+## 子类（竞技场新 Boss）覆盖：返回期望速度；返回 null 表示按腐化骑士处理。
+func _custom_variant(_delta: float, _dir: Vector3, _dist: float) -> Variant:
+	return null
+
+
 func _update_summons(delta: float) -> void:
+	if not allow_summons:
+		return
 	var waves: int = SUMMON_WAVES + (2 if affix == "summoner" else 0)
 	var size: int = SUMMON_SIZE + (2 if affix == "summoner" else 0)
 	if _waves_done >= waves:
@@ -154,7 +170,7 @@ func _knight(delta: float, dir: Vector3, dist: float) -> Vector3:
 	if phase == 3:
 		attack_timer -= delta * 0.5  # 攻速 +50%
 		_elite_timer -= delta
-		if _elite_timer <= 0.0:
+		if _elite_timer <= 0.0 and allow_summons:
 			_elite_timer = ELITE_INTERVAL
 			summon_requested.emit("skeleton", 1, [SpawnDirector.ELITE_MODS.pick_random()], global_position)
 	if phase >= 2:
@@ -191,7 +207,7 @@ func _charge(delta: float, dir: Vector3) -> Variant:
 			if not _charge_hit:
 				for p: Node3D in PlayerQuery.alive_in_radius(get_tree(), global_position, 2.5):
 					_charge_hit = true
-					p.take_damage(def.special_value, self)
+					p.take_damage(def.special_value * damage_mult, self)
 			if _charge_time <= 0.0:
 				_charge_state = 0
 				_charge_timer = CHARGE_INTERVAL * (0.7 if phase == 3 else 1.0)
@@ -228,7 +244,7 @@ func _lich(delta: float, dir: Vector3, dist: float) -> Vector3:
 
 func _shoot_colored(dir: Vector3, damage: float, color: Color) -> void:
 	var p: Node3D = ProjectileScript.new()
-	p.setup(self, dir, damage, color)
+	p.setup(self, dir, damage * damage_mult, color)
 	effects_parent.add_child(p)
 	p.global_position = global_position + Vector3(0, 1.5, 0) + dir * 1.5
 	SkillVfx.record(["proj", p.global_position, dir, color])
@@ -295,7 +311,7 @@ func _treant(delta: float, dir: Vector3, dist: float) -> Vector3:
 
 func _blast(pos: Vector3, radius: float, fuse: float, damage: float, color: Color, source: String) -> void:
 	var b: Node3D = BlastSceneScript.new()
-	b.setup(radius, damage, fuse, source)
+	b.setup(radius, damage * damage_mult, fuse, source)
 	b.color = color
 	effects_parent.add_child(b)
 	b.global_position = Vector3(pos.x, 0.0, pos.z)
@@ -316,7 +332,7 @@ func _zones_on_players(count: int, radius: float, slow: float, dps: float, durat
 			var a: float = randf() * TAU
 			var z: Node3D = ZoneScript.new()
 			z.setup(radius, slow, duration, color)
-			z.dps = dps
+			z.dps = dps * damage_mult
 			z.source_name = source
 			effects_parent.add_child(z)
 			z.global_position = p.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(1.0, 6.0)
@@ -440,7 +456,7 @@ func _ember_tyrant(delta: float, dir: Vector3, dist: float) -> Vector3:
 
 func _fire_projectile(direction: Vector3, speed: float, damage: float, color: Color) -> void:
 	var p: Node3D = ProjectileScript.new()
-	p.setup(self, direction, damage, color)
+	p.setup(self, direction, damage * damage_mult, color)
 	effects_parent.add_child(p)
 	p.global_position = global_position + Vector3(0, 1.2, 0)
 

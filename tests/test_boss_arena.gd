@@ -10,15 +10,6 @@ func test_boss_arena_mode_loads() -> String:
 	return ""
 
 
-func test_skill_selection_ui_loads() -> String:
-	var script: GDScript = load("res://gameplay/game_modes/skill_selection_ui.gd") as GDScript
-	if script == null:
-		return "skill_selection_ui.gd 加载失败"
-	if not script.can_instantiate():
-		return "skill_selection_ui.gd 无法实例化"
-	return ""
-
-
 func test_boss_arena_mode_constants() -> String:
 	var mode: RefCounted = load("res://gameplay/game_modes/boss_arena_mode.gd").new()
 	

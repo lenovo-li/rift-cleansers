@@ -29,7 +29,7 @@ const BOSS_TYPE_WEIGHTS: Dictionary = {
 }
 
 const MELEE_BOSSES: Array[String] = ["corrupted_knight", "sand_colossus", "void_reaper"]
-const RANGED_BOSSES: Array[String] = ["frost_lich", "ember_tyrant", "storm_archer", "void_mage"]
+const RANGED_BOSSES: Array[String] = ["frost_lich", "ember_tyrant"]  # storm_archer / void_mage 需要模型
 const HYBRID_BOSSES: Array[String] = ["rotwood_treant"]
 
 var is_active: bool = false
@@ -209,10 +209,8 @@ func _on_boss_spawned(boss: Boss) -> void:
 	
 	# 应用Boss竞技场的数值调整
 	boss.health_scale *= 1.3  # 血量1.3倍
-	# 伤害2.0倍：直接修改def（已经是副本）
-	if boss.def != null:
-		boss.def.attack_damage *= 2.0
-		boss.def.special_value *= 2.0
+	boss.damage_mult = 2.0    # 伤害2.0倍
+	boss.allow_summons = false  # 禁止召唤（小怪总数受控）
 	# 经验倍率在GameSession中处理
 	
 	bosses_alive.append(boss)

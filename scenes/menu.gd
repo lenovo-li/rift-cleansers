@@ -185,18 +185,17 @@ func _on_single() -> void:
 func _on_boss_arena() -> void:
 	NetConfig.reset()
 	_read_common()
-	# 显示技能选择场景
-	var skill_scene: Control = (load("res://scenes/skill_selection_scene.gd") as GDScript).new()
-	skill_scene.skills_confirmed.connect(func(skills: Array[String]) -> void:
-		# 将选定的技能存储到 NetConfig 的自定义字段
-		# 由于 NetConfig 是静态的，我们使用一个新的静态变量
-		BossArenaConfig.selected_skills = skills
-		BossArenaConfig.is_arena_mode = true
-		skill_scene.queue_free()
-		_start())
-	skill_scene.cancelled.connect(func() -> void:
-		skill_scene.queue_free())
-	add_child(skill_scene)
+	# 简化流程：直接使用预设技能进入Boss竞技场
+	# TODO: 后续添加完整的技能选择UI
+	var char_def: Dictionary = CharacterCatalog.get_def(NetConfig.character_id)
+	if char_def.has("skills") and char_def.skills.size() >= 6:
+		BossArenaConfig.selected_skills = char_def.skills.slice(0, 6)
+	else:
+		# 回退到角色起始技能
+		BossArenaConfig.selected_skills = char_def.get("starting", [])
+	BossArenaConfig.is_arena_mode = true
+	print("[Menu] Boss竞技场：使用技能 %s" % str(BossArenaConfig.selected_skills))
+	_start()
 
 
 func _on_host() -> void:

@@ -81,7 +81,8 @@ func _ready() -> void:
 	arena_row.add_theme_constant_override("separation", 12)
 	box.add_child(arena_row)
 	_button(arena_row, "Boss竞技场 单人", _on_boss_arena).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(arena_row, "Boss竞技场 联机", _on_boss_arena_host).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(arena_row, "Boss竞技场 P2P房间", _on_boss_arena_p2p_host).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(box, "Boss竞技场 局域网房间", _on_boss_arena_host)
 	var p2p_row: HBoxContainer = HBoxContainer.new()
 	p2p_row.add_theme_constant_override("separation", 12)
 	box.add_child(p2p_row)
@@ -197,6 +198,14 @@ func _on_boss_arena_host() -> void:
 	_prepare_boss_arena()
 	_read_common()
 	NetConfig.mode = NetConfig.Mode.HOST
+	_start()
+
+
+func _on_boss_arena_p2p_host() -> void:
+	_prepare_boss_arena()
+	_read_common()
+	NetConfig.mode = NetConfig.Mode.HOST
+	NetConfig.p2p = true
 	_start()
 
 

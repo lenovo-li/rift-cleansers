@@ -4,11 +4,9 @@ extends Node
 
 const BossArenaModeScript: GDScript = preload("res://gameplay/game_modes/boss_arena_mode.gd")
 const BossArenaHUDScript: GDScript = preload("res://ui/boss_arena_hud.gd")
-const CharacterCatalog: GDScript = preload("res://content/characters/character_catalog.gd")
 
 var arena_mode: Node = null
 var arena_hud: Control = null
-var _selected_skills: Array[String] = []
 
 
 ## 静态方法：为客户端创建 Boss 竞技场 HUD
@@ -26,9 +24,7 @@ static func create_hud(mode: Node) -> Control:
 	return hud
 
 
-func setup_arena_mode(game_scene: Node, selected_skills: Array[String]) -> void:
-	_selected_skills = selected_skills
-	
+func setup_arena_mode(game_scene: Node) -> void:
 	# 创建 Boss 竞技场模式
 	arena_mode = BossArenaModeScript.new()
 	game_scene.add_child(arena_mode)
@@ -49,18 +45,13 @@ func setup_arena_mode(game_scene: Node, selected_skills: Array[String]) -> void:
 	var ui_layer: Node = game_scene.get_node("UI")
 	arena_hud = create_hud(arena_mode)
 	ui_layer.add_child(arena_hud)
-	
-	print("[BossArenaController] 模式已设置，选定技能: %s" % str(_selected_skills))
+
+	print("[BossArenaController] Boss竞技场模式已设置")
 
 
 func start_arena_mode() -> void:
 	if arena_mode != null:
 		arena_mode.start_mode()
-
-
-func update_arena_mode(delta: float) -> void:
-	if arena_mode != null:
-		arena_mode.update(delta)
 
 
 func apply_selected_skills(player: Node) -> void:

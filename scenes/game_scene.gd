@@ -191,7 +191,9 @@ func _process(delta: float) -> void:
 	
 	# Boss 竞技场模式更新
 	if _arena_controller != null and not NetConfig.is_client():
-		_arena_controller.update_arena_mode(delta)
+		var arena_mode: Node = _arena_controller.get("arena_mode")
+		if arena_mode != null:
+			arena_mode.update(delta)
 	
 	_music_timer -= delta
 	if _music_timer <= 0.0 and _session.is_running:
@@ -325,7 +327,7 @@ func _setup_boss_arena() -> void:
 	_arena_controller = controller_script.new()
 	_arena_controller.name = "BossArena"
 	add_child(_arena_controller)
-	_arena_controller.setup_arena_mode(self, BossArenaConfig.selected_skills)
+	_arena_controller.setup_arena_mode(self)
 
 
 func _on_reaction(reaction: String, pos: Vector3) -> void:

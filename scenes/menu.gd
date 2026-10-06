@@ -212,19 +212,8 @@ func _on_boss_arena_p2p_host() -> void:
 func _prepare_boss_arena() -> void:
 	"""准备Boss竞技场配置（单人和联机共用）"""
 	_read_common()
-	# 简化流程：直接使用预设技能进入Boss竞技场
-	# TODO: 后续添加完整的技能选择UI
-	var char_def: Dictionary = CharacterCatalog.get_def(NetConfig.character_id)
-	BossArenaConfig.selected_skills.clear()
-	if char_def.has("skills") and char_def.skills.size() >= 6:
-		for s in char_def.skills.slice(0, 6):
-			BossArenaConfig.selected_skills.append(s)
-	else:
-		# 回退到角色起始技能
-		for s in char_def.get("starting", []):
-			BossArenaConfig.selected_skills.append(s)
 	BossArenaConfig.is_arena_mode = true
-	print("[Menu] Boss竞技场：使用技能 %s" % str(BossArenaConfig.selected_skills))
+	print("[Menu] 进入 Boss 竞技场模式")
 
 
 func _on_host() -> void:

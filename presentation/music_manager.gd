@@ -20,6 +20,7 @@ var map_id: String = ""
 var _players: Array[AudioStreamPlayer] = []
 var _pulses: Dictionary = {}
 var _power := PackedFloat32Array([0, 0, 0])
+var _resume := PackedFloat64Array([0.0, 0.0, 0.0])
 var _pressure := 0.0
 var _layer := 0.0
 var _recent_hit := 0.0
@@ -76,7 +77,12 @@ func _process(delta: float) -> void:
 	_recent_hit = maxf(0, _recent_hit - delta)
 	_layer = move_toward(_layer, _pressure, delta * 0.7)
 	for i: int in _pulses:
-		_pulses[i].volume_linear = _players[i].volume_linear * _layer * 0.45
+		if _players[i].playing:
+			# 每四小节留出呼吸，较高压力时逐渐填满鼓层。
+			var bar := loop_offset(_players[i].get_playback_position(), _pulses[i].stream.get_length())
+			var phrase := bar / maxf(_pulses[i].stream.get_length(), 0.001)
+			var rest := smoothstep(0.71, 0.80, phrase) * (1.0 - smoothstep(0.95, 1.0, phrase))
+			_pulses[i].volume_linear = _players[i].volume_linear * _layer * 0.45 * (1.0 - rest * (1.0 - _layer))
 	if not _is_transitioning:
 		return
 
@@ -94,6 +100,9 @@ func _process(delta: float) -> void:
 		_is_transitioning = false
 		for i in _players.size():
 			if i != _active_idx:
+				if _players[i].playing:
+					_resume[i] = loop_offset(_players[i].get_playback_position(), _players[i].stream.get_length())
+					print_verbose("[Music] suspend track=%s seconds=%.3f" % [TRACK_NAMES[i], _resume[i]])
 				_players[i].stop()
 				if _pulses.has(i):
 					_pulses[i].stop()
@@ -149,21 +158,35 @@ func _transition_to(state: State) -> void:
 	_is_transitioning = true
 
 
+static func loop_offset(seconds: float, length: float) -> float:
+	return fposmod(maxf(seconds, 0.0), length) if length > 0.0 else 0.0
+
+
 func _play_on(idx: int, state: State, start_volume_db: float) -> void:
 	_players[idx].stream = _streams[state]
 	_players[idx].volume_db = start_volume_db
 	if is_inside_tree() and DisplayServer.get_name() != "headless":
-		_players[idx].play()
+		var offset := loop_offset(_resume[idx], _streams[state].get_length())
+		_players[idx].play(offset)
 		if _pulses.has(idx):
-			_pulses[idx].play()
+			var pulse: AudioStreamPlayer = _pulses[idx]
+			pulse.volume_linear = 0.0
+			pulse.play(loop_offset(offset, pulse.stream.get_length()))
+		print_verbose("[Music] play track=%s seconds=%.3f pulse=%s" % [TRACK_NAMES[state], offset, _pulses.has(idx)])
 
 
 func _get_target_volume() -> float:
 	return -10.0 if _state == State.EXPLORE else -12.0  # 与 v1 相同：战斗曲更满，压低一点让音效在上面
 
 
-## 停止音乐（游戏结束/暂停）。
+func _exit_tree() -> void:
+	stop()
+	print_verbose("[Music] released map=%s" % map_id)
+
+
+## 停止音乐（游戏结束或切换场景）。
 func stop() -> void:
+	set_process(false)
 	for pulse: AudioStreamPlayer in _pulses.values():
 		pulse.stop()
 	for player in _players:

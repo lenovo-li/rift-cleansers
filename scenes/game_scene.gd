@@ -59,7 +59,9 @@ func _ready() -> void:
 	_session.level_up.connect(_on_level_up)
 	_spawner.boss_spawned.connect(_on_boss_spawned)
 	_spawner.boss_defeated.connect(func(boss_name: String, is_final: bool) -> void:
-		SfxManager.play(self, "wave_complete")  # 一轮 Boss 波次结束
+		var final_kill: bool = _spawner.boss_defeats >= BossArenaMode.VICTORY_BOSS_KILLS if _arena_controller != null else is_final
+		if not final_kill:
+			SfxManager.play(self, "boss_clear")
 		if _arena_controller != null:
 			_broadcast_toast("击败了%s！" % boss_name)  # 竞技场胜负由 BossArenaMode 判定（8 个 Boss）
 		elif is_final:
@@ -290,12 +292,12 @@ func _on_boss_spawned(boss: Boss) -> void:
 	_boss_spawn_time = _session.get_game_time()
 	_boss_affix = boss.affix
 	SfxManager.play_at(self, "boss_roar", boss.global_position)
+	SfxManager.play_at(self, "boss_arrival", boss.global_position)
 	_broadcast_toast("%s 降临！" % boss.get_display_name())
 	_hud.on_boss_spawned()  # 通知 HUD 启动箭头指示
 	boss.phase_changed.connect(func(phase: int) -> void:
 		SkillVfx.shockwave(self, boss.global_position, 12.0, Color(0.9, 0.1, 0.25, 1.0), 0.7)
-		SfxManager.play(self, "slam")
-		SfxManager.play_at(self, "boss_roar", boss.global_position)
+		SfxManager.play_at(self, "boss_phase", boss.global_position)
 		HitStop.trigger(get_tree(), 0.08)
 		_broadcast_toast("%s 进入第 %d 阶段：%s" % [boss.get_display_name(), phase, Boss.phase_hint(boss.variant, phase)]))
 

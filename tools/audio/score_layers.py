@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2] / 'assets/audio/music'
 RATE = 22050
 
 
-def render(name, duration, notes):
+def render(name, duration, notes, directory=ROOT):
     rng = Random(name)
     mix = array('f', [0]) * round(duration * RATE)
     for start, length, pitch, gain in notes:
@@ -27,11 +27,24 @@ def render(name, duration, notes):
             mix[offset+i] += signal * gain * min(1, i/50, (size-i)/320)
     peak = max(map(abs, mix))
     pcm = array('f', (v * 0.72 / peak for v in mix))
-    with sf.SoundFile(ROOT / (name+'.ogg'), 'w', RATE, 1, subtype='VORBIS') as out:
+    with sf.SoundFile(directory / (name+'.ogg'), 'w', RATE, 1, subtype='VORBIS') as out:
         out.buffer_write(pcm, dtype='float32')
 
 
+def boss_cues():
+    # Short, related motifs: falling tritone, rising tension, resolved fifth.
+    directory = ROOT.parents[1] / 'sfx' / 'generated'
+    directory.mkdir(exist_ok=True, parents=True)
+    for name, melody, step in [('arrival', [50, 44, 38], 0.20),
+                               ('phase', [50, 51, 57, 63], 0.105),
+                               ('clear', [50, 57, 62, 65, 69], 0.16)]:
+        notes = [(i * step, 0.85, note, 0.52) for i, note in enumerate(melody)]
+        notes += [(0, 0.44, 0, 0.7), (0, 1.2, 38, 0.32)]
+        render('boss_' + name + '_000', 1.55, notes, directory)
+
+
 def compose():
+    boss_cues()
     for mood in ('battle', 'boss'):
         for path in ROOT.glob('*_'+mood+'.ogg'):
             # Original tracks are 32 bars of 4/4; a 4-bar layer loops eight times.

@@ -6,7 +6,7 @@ class_name SfxManager extends RefCounted
 ##   - 同类音效最小间隔控制，避免命中多敌时叠噪
 ## 空间化：
 ##   - 默认用 AudioStreamPlayer（2D，不衰减）
-##   - 传入 use_3d=true 时用 AudioStreamPlayer3D，自定义衰减曲线（max_distance=40m）
+##   - play_at 使用 AudioStreamPlayer3D，按位置衰减
 ##   - 适合 Boss 技能、爆炸等需要方位感的大音效
 
 const AUDIO_DIR: String = "res://assets/sfx/generated/"
@@ -71,6 +71,9 @@ const CATEGORIES: Dictionary = {
 	"level_up": ["level_up", 200, 0.0, Vector2(1.0, 1.0)],
 	"wave_start": ["wave_start", 150, -1.0, Vector2(1.0, 1.0)],
 	"wave_complete": ["wave_complete", 180, 0.0, Vector2(1.0, 1.0)],
+	"boss_arrival": ["boss_arrival", 500, -7.0, Vector2.ONE],
+	"boss_phase": ["boss_phase", 300, -4.0, Vector2.ONE],
+	"boss_clear": ["boss_clear", 500, -8.0, Vector2.ONE],
 	"boss_roar": ["boss_roar", 300, -1.0, Vector2(0.95, 1.05)],
 	"down": ["player_hurt", 250, -1.0, Vector2(0.72, 0.75)],
 	"revive": ["heal_cast", 250, -2.0, Vector2(1.1, 1.15)],
@@ -88,7 +91,7 @@ const CATEGORIES: Dictionary = {
 const VARIANTS: int = 5
 ## 同时存在的播放器上限（500 敌人同时挨打时不让音频线程爆掉）
 const MAX_VOICES: int = 24
-const PRIORITY := ["boss_roar", "wave_complete", "hurt", "sk_resurrection", "down", "revive"]
+const PRIORITY := ["boss_arrival", "boss_phase", "boss_clear", "boss_roar", "wave_complete", "hurt", "sk_resurrection", "down", "revive"]
 const RESERVED := 3
 const POOL_SIZE: int = 16  # 2D 播放器池大小
 
@@ -98,7 +101,7 @@ static var _voices: int = 0
 static var _pool_2d: Array[AudioStreamPlayer] = []
 static var _pool_3d: Array[AudioStreamPlayer3D] = []
 static var _pool_host: Node = null  # 对象池挂在哪个场景节点下
-## 联机：主机设置后，实际播放的音效类别会交给 recorder(category) 转发给客户端。
+## 联机：主机设置后，实际播放的音效类别会交给 recorder(category, position) 转发给客户端。
 static var recorder: Callable = Callable()
 
 
@@ -134,7 +137,7 @@ static func play(parent: Node, category: String) -> AudioStreamPlayer:
 		return null
 	_last_played_ms[category] = now
 	if recorder.is_valid():
-		recorder.call(category)
+		recorder.call(category, null)
 	if DisplayServer.get_name() == "headless":
 		return null
 
@@ -177,7 +180,7 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 		return null
 	_last_played_ms[category] = now
 	if recorder.is_valid():
-		recorder.call(category)  # 联机：客户端收到后用 play() 播放为 2D
+		recorder.call(category, position)
 	if DisplayServer.get_name() == "headless":
 		return null
 
@@ -196,6 +199,10 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 			player.queue_free())
 		parent.add_child(player)
 
+	# 远端首领保留方位，场地边缘也能听到阶段提示。复用池时需恢复普通音效的衰减。
+	var boss := category.begins_with("boss_")
+	player.max_distance = 0.0 if boss else 50.0
+	player.unit_size = 26.0 if boss else 12.0
 	player.global_position = position
 	player.stream = streams.pick_random()
 	player.volume_db = float(cfg[2])
@@ -259,6 +266,10 @@ static func _load(category: String) -> Array:
 			if ResourceLoader.exists(path):
 				list.append(load(path))
 		_streams[category] = list
+		if list.is_empty():
+			push_warning("[Audio.SFX] missing category=%s" % category)
+		else:
+			print_verbose("[Audio.SFX] loaded category=%s variants=%d" % [category, list.size()])
 	return _streams[category]
 
 

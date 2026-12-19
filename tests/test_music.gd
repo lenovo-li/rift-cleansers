@@ -52,3 +52,15 @@ func test_crossfade_swaps_players() -> String:
 		err = "过渡结束后新曲应在目标音量"
 	m.free()
 	return err
+
+
+func test_beat_offset_and_boss_cues() -> String:
+	if not is_equal_approx(MusicScript.loop_offset(21.75, 5.0), 1.75):
+		return "鼓层未折回循环"
+	if MusicScript.loop_offset(-1, 5) != 0 or MusicScript.loop_offset(1, 0) != 0:
+		return "无效音频位置"
+	for id in ["boss_arrival", "boss_phase", "boss_clear"]:
+		var clips := SfxManager._load(id)
+		if clips.is_empty() or clips[0].get_length() < 1.0:
+			return "缺少首领提示音 " + id
+	return ""

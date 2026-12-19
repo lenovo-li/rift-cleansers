@@ -123,7 +123,8 @@ func setup(p_scene: Node3D, p_local: CharacterBody3D, p_session: GameSession, p_
 		welcomed = true
 		_register_player(0, local_player, NetConfig.player_name)
 		SkillVfx.recorder = _record_fx
-		SfxManager.recorder = func(cat: String) -> void: _fx_batch.append(["sfx", cat])
+		SfxManager.recorder = func(cat: String, position: Variant) -> void:
+			_fx_batch.append(["sfx", cat] if position == null else ["sfx", cat, position])
 		spawner.enemy_killed.connect(func(e: Enemy) -> void: _deaths.append(e.entity_id))
 	else:
 		enemy_views = EnemyViewPool.new()

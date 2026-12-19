@@ -940,7 +940,10 @@ static func warmup(parent: Node, at: Vector3) -> void:
 	# 冲击波、电弧、普通加色材质
 	_shockwave_local(parent, root.global_position, 1.0, Color(1, 1, 1, 0.0), 0.2)
 	_arc_impl(parent, root.global_position, root.global_position + Vector3(1, 0, 0), Color(1, 1, 1, 0.0), false)
+	var tree := parent.get_tree()
 	for f in 4:
-		await parent.get_tree().process_frame
+		await tree.process_frame
+		if not is_instance_valid(root):
+			return  # 快速重开时预热节点随旧场景一起释放
 	if is_instance_valid(root):
 		root.queue_free()

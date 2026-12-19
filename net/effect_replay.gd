@@ -54,7 +54,10 @@ static func play(ev: Array, scene: Node, my_slot: int, players_by_slot: Dictiona
 		"pillar":
 			SkillVfx.pillar(scene, ev[1], ev[2], ev[3], ev[4])
 		"sfx":
-			SfxManager.play(scene, ev[1])
+			if ev.size() > 2 and ev[2] is Vector3:
+				SfxManager.play_at(scene, ev[1], ev[2])
+			else:
+				SfxManager.play(scene, ev[1])
 		"ufx":
 			UniqueFx.replay(scene, ev[1], ev[2], ev[3], ev[4], ev[5])
 		"dead":

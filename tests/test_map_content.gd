@@ -61,3 +61,11 @@ func test_each_map_has_own_music() -> String:
 			if not ResourceLoader.exists(path):
 				return "音乐文件不存在: %s" % path
 	return ""
+
+
+func test_detail_kits_have_ground_clusters() -> String:
+	for id in MapCatalog.ids():
+		var mesh := ModelLibrary.mesh(MapCatalog.get_def(id).kit, "edge_cluster")
+		if mesh == null or mesh.get_aabb().size.y > 1.0:
+			return "missing or oversized map decoration: " + id
+	return ""

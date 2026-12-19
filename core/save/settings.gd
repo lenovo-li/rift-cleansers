@@ -125,6 +125,9 @@ static func apply_quality(scene: Node) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if q == QUALITY_HIGH else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	ParticleFx.density = 0.5 if q == QUALITY_LOW else 1.0
+	var map := scene.get_node_or_null("Map") as MapBase
+	if map:
+		map.set_detail_quality(q)
 	var sun: DirectionalLight3D = scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		sun.shadow_enabled = q != QUALITY_LOW

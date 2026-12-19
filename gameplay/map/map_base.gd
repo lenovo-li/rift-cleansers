@@ -21,6 +21,11 @@ const INDEX_RADIUS := 2.0
 var _blocked_cells := {}
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _placed: Dictionary = {}  # 零件 -> Array[Transform3D]
+var _details: Node3D
+var _light_pool: Array[OmniLight3D] = []
+var _lights_at: Array = []
+var _light_origin := Vector3.INF
+var _light_tick := 0.0
 var _dust: CPUParticles3D
 var _hazard_timer: float = 0.0
 var _hazard_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -39,6 +44,7 @@ func _ready() -> void:
 	_apply_theme()
 	if DisplayServer.get_name() != "headless":
 		_scatter_decor()
+		_dress_landmarks()
 		_add_lights()
 		_add_particles()
 
@@ -208,19 +214,103 @@ func _scatter_decor() -> void:
 		add_child(mmi)
 
 
-## 离广场最近的 8 个光源零件各一盏点光（限制数量，不拖累 500 敌人场景）。
+## Decoration has a separate seed and no physics. Generate only small silhouettes between props.
+func _dress_landmarks() -> void:
+	_details = Node3D.new()
+	_details.name = "LandmarkDetails"
+	add_child(_details)
+	var random := RandomNumberGenerator.new()
+	random.seed = int(def.seed) + 1087
+	var clusters: Array[Transform3D] = []
+	var shade: Array[Transform3D] = []
+	for piece: String in _placed:
+		var size: Vector3 = def.colliders[piece]
+		for t: Transform3D in _placed[piece]:
+			if absf(t.origin.x) > HALF or absf(t.origin.z) > HALF:
+				continue
+			var footprint := Vector3(size.x * 1.42 + 1.3, 1, size.z * 1.42 + 1.3)
+			shade.append(Transform3D(t.basis.scaled_local(footprint), t.origin + Vector3.UP * 0.022))
+			var count := 3 if t.origin.length_squared() < 900 else 1
+			var start := random.randf_range(0, TAU)
+			for i in count:
+				var a := start + TAU * i / count
+				var spread := random.randf_range(0.28, 0.77)
+				var xz := Vector3(cos(a) * (size.x * 0.5 + spread), 0, sin(a) * (size.z * 0.5 + spread))
+				var pos := t * xz
+				var scale_factor := random.randf_range(0.7, 1.24)
+				clusters.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * scale_factor), pos))
+	var shadow := ShaderMaterial.new()
+	shadow.shader = preload("res://presentation/shaders/ground_contact.gdshader")
+	var ground := PlaneMesh.new()
+	ground.size = Vector2.ONE
+	_batch(self, ground, shadow, shade)
+	var mesh := ModelLibrary.mesh(def.kit, "edge_cluster")
+	if mesh:
+		_batch(_details, mesh, ModelLibrary.anim_material(), clusters)
+	else:
+		push_error("[Survive.Map] missing edge_cluster kit=" + str(def.kit))
+	print_verbose("[Survive.Map] clustered details=%d contacts=%d" % [clusters.size(), shade.size()])
+
+
+func _batch(host: Node, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = transforms.size()
+	for i in transforms.size():
+		batch.set_instance_transform(i, transforms[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(node)
+
+
+func set_detail_quality(q: int) -> void:
+	if _details:
+		_details.visible = q != Settings.QUALITY_LOW
+	if _dust:
+		_dust.emitting = q != Settings.QUALITY_LOW
+	for i in _light_pool.size():
+		_light_pool[i].visible = i < [2, 4, 8][q]
+
+
+## Reuse nearby lights across the entire map, including the outer ruins.
 func _add_lights() -> void:
 	var l: Dictionary = def.lights
-	var sources: Array = (_placed.get(l.piece, []) as Array).duplicate()
-	sources.sort_custom(func(a: Transform3D, b: Transform3D) -> bool: return a.origin.length() < b.origin.length())
-	for i in mini(8, sources.size()):
-		var light: OmniLight3D = OmniLight3D.new()
+	_lights_at = (_placed.get(l.piece, []) as Array).duplicate()
+	for i in mini(8, _lights_at.size()):
+		var light := OmniLight3D.new()
 		light.light_color = l.color
 		light.light_energy = l.energy
 		light.omni_range = 9.0
 		light.shadow_enabled = false
 		add_child(light)
-		light.position = (sources[i] as Transform3D).origin + Vector3(0, l.height, 0)
+		_light_pool.append(light)
+	_place_lights(Vector3.ZERO)
+
+
+func _place_lights(origin: Vector3) -> void:
+	if origin.distance_squared_to(_light_origin) < 16.0:
+		return
+	_light_origin = origin
+	_lights_at.sort_custom(func(a: Transform3D, b: Transform3D) -> bool:
+		return a.origin.distance_squared_to(origin) < b.origin.distance_squared_to(origin))
+	for i in _light_pool.size():
+		_light_pool[i].position = _lights_at[i].origin + Vector3.UP * float(def.lights.height)
+
+
+func _process(delta: float) -> void:
+	if _light_pool.is_empty():
+		return
+	_light_tick += delta
+	for i in _light_pool.size():
+		var light := _light_pool[i]
+		if not light.visible:
+			continue
+		var t := _light_tick + light.position.x * 0.37
+		var sway := sin(t * 2.3) * 0.065 + sin(t * 8.7) * 0.037
+		light.light_energy = float(def.lights.energy) * (1.0 + sway)
 
 
 ## 广场周围漂浮粒子（余烬/雪花/沙尘/萤火虫，CPU 粒子，数量少）。
@@ -266,6 +356,7 @@ func _physics_process(delta: float) -> void:
 		var hero := get_node_or_null("../PlayerM1") as Node3D
 		if hero:
 			_dust.position = Vector3(hero.position.x, _dust.position.y, hero.position.z)
+			_place_lights(hero.position)
 	if NetConfig.is_client() or def.hazard.is_empty():
 		return
 	var session: GameSession = get_parent().get_node_or_null("GameSession") as GameSession

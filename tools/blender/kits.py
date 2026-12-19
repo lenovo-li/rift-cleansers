@@ -161,6 +161,12 @@ def city_kit():
         lp.tube([(math.cos(a) * 0.2, math.sin(a) * 0.2, 0.98), (math.cos(a) * 0.15, math.sin(a) * 0.15, 1.25),
                  (math.cos(a + 0.5) * 0.1, math.sin(a + 0.5) * 0.1, 1.5 - (k % 2) * 0.15)], [0.12, 0.07, 0.005],
                 (1.0, 0.65, 0.2), ao=0)
+    lp.part("body")
+    lp.torus((0, 0, .99), .707, .034, GOLD, ring=5, seg=16)
+    for i in range(6):
+        a = i * math.pi/3
+        lp.tube([(math.cos(a)*r, math.sin(a)*r, z) for r, z in [(.27,.33),(.33,.7),(.65,.88),(.72,1.29)]],
+                [.055,.078,.069,.003], GOLD, seg=5)
     groups["brazier"] = lp.take_parts()
     lp.part("body")
     return _city_kit_2(groups, stone, stone_dark, char, royal)
@@ -196,6 +202,18 @@ def _city_kit_2(groups, stone, stone_dark, char, royal):
     for k, a in enumerate((30, -20, 75)):
         lp.cyl((0.4 - k * 0.3, -0.2 + k * 0.2, 0.12 + k * 0.05), 0.07, 1.2 - k * 0.2, char, rot=(0, 85, a), verts=7)  # 焦木
     groups["rubble"] = lp.take_parts()
+    # Broken inlay, low flagstones and a few devotional candles at the plinth.
+    for i in range(5):
+        with lp.frame(((i-2)*.29, .14*math.sin(i*4), .04), (0, i*2-4, i*29)):
+            lp.box((0,0,0), (.37,.28,.13), stone if i%2 else stone_dark, bevel=.025, segments=1)
+            lp.box((0,0,.066), (.33,.027,.012), GOLD, bevel=0)
+    for i, h in enumerate([.15,.27,.19]):
+        x = i*.125-.12
+        lp.cyl((x,.22,.03+h*.5),.046,h,(.8,.62,.4),verts=6)
+        lp.part("flame",(x,.22,h+.04))
+        lp.cone((x,.22,h+.096),.042,.16,(1,.54,.08),ao=0,verts=5)
+        lp.part("body")
+    groups["edge_cluster"] = lp.take_parts()
     return groups
 
 
@@ -251,6 +269,16 @@ def frost_kit():
     lp.ball((0, 0, 4.1), (0.35, 0.35, 0.35), glow, ao=0)
     lp.part("spin", (0, 0, 4.1))
     lp.torus((0, 0, 4.1), 0.5, 0.03, glow, rot=(70, 0, 0), ao=0)
+    for i in range(6):
+        with lp.frame((0,0,4.1),(0,i*60,0)):
+            lp.cone((0,0,.83),.174,.9,ice_dark,verts=5)
+            lp.cone((0,0,.77),.117,.88,glow,verts=4,ao=0)
+            lp.tube([(0,0,.91),(.28,0,.54),(.13,0,.31)],.034,glow,seg=5,ao=0)
+    lp.part("body")
+    for i in range(6):
+        with lp.frame((0,0,0),(0,0,i*60)):
+            lp.tube([(0,.73,.7),(0,.62,1.37),(0,.49,1.91)], [.23,.16,.003], rock, seg=5)
+            lp.box((0,.5,2.75),(.16,.077,.16),glow,rot=(0,45,0),ao=0,bevel=0)
     groups["totem"] = lp.take_parts()
     lp.part("body")
     lp.ball((0, 0, 0.03), (0.3, 0.25, 0.06), snow, subdiv=2, ao=0.05)
@@ -261,6 +289,14 @@ def frost_kit():
     groups["d_shard"] = lp.take_parts()
     lp.rock((0, 0, 0.05), (0.12, 0.1, 0.07), rock, seed=44, jitter=0.35, subdiv=2)
     groups["d_pebble"] = lp.take_parts()
+    for i in range(7):
+        a = i * 2.399
+        x, y = math.cos(a)*.45, math.sin(a)*.37
+        h = .33 + .09*(i%4)
+        lp.tube([(x*.7,y*.7,0),(x,y,h*.6),(x*1.26,y*1.26,h)],
+                [.12,.097,.002], ice_dark if i%2 else ice, seg=5)
+        lp.rock((x,y,.034),(.29,.24,.091),snow,seed=18+i,subdiv=1)
+    groups["edge_cluster"] = lp.take_parts()
     return groups
 
 
@@ -288,10 +324,31 @@ def desert_kit():
         w = 0.62 - (z - 1.6) * 0.06
         lp.box((0, w * 0.72, z), (0.3, 0.03, 0.12), sand_dark, bevel=0.01)
         lp.box((w * 0.72, 0, z + 0.3), (0.03, 0.3, 0.12), sand_dark, bevel=0.01)
+    lapis = (.035, .239, .33)
+    for z in [1.0, 5.34]:
+        lp.cyl((0,0,z), .74 if z<2 else .535, .34, lapis, verts=4, rot=(0,0,45))
+        for dz in (-.18,.18):
+            lp.cyl((0,0,z+dz), .75 if z<2 else .545, .065, GOLD, verts=4, rot=(0,0,45))
+    lp.torus((0,0,6.24), 1.04, .069, GOLD, rot=(90,0,0), ring=6, seg=28)
+    for i in range(13):
+        with lp.frame((0,0,6.24),(0,90-i*15,0)):
+            lp.cone((0,0,1.22),.124,.66 if i%2 else .42,lapis,verts=4)
+            lp.cone((0,0,1.2),.129,.32,GOLD,verts=4)
     groups["obelisk"] = lp.take_parts()
     _column(3.0, 0.34, sand, sand_dark, flutes=8, base=1.0)
     lp.lathe((0, 0, 3.4), [(0.34, 0.0), (0.5, 0.12), (0.5, 0.16)], sand)          # 莲花柱头
     lp.box((0, 0, 3.65), (0.9, 0.9, 0.2), sand_dark, bevel=0.05)
+    lp.cyl((0,0,3.19),.369,.41,lapis,verts=12)
+    for z in [.57, 2.98, 3.35]:
+        lp.cyl((0,0,z),.38,.085,GOLD,verts=12)
+    for i in range(8):
+        with lp.frame((0,0,3.18),(0,0,i*45)):
+            lp.box((0,.37,0),(.16,.04,.16),GOLD,rot=(0,45,0),bevel=.008)
+            lp.cone((0,.37,.77),.145,.46,lapis,verts=5)
+    lp.part("sway", (0,0,3.52))
+    lp.tube([(0,.39,3.55),(.12,.48,2.7),(.22,.49,2.13),(.17,.45,1.52)],
+            [.22,.22,.19,.01],(.72,.146,.04),flat=.12,flat_axis=(0,1,0),seg=6)
+    lp.part("body")
     groups["sand_pillar"] = lp.take_parts()
     lp.capsule((0, 0, 0.0), (0, 0, 2.1), 0.28, cactus, radius2=0.24, seg=16)
     lp.tube([(0.2, 0, 1.0), (0.42, 0, 1.05), (0.52, 0, 1.3), (0.52, 0, 1.75)], [0.14, 0.14, 0.13, 0.12], cactus)
@@ -333,6 +390,14 @@ def desert_kit():
     for x in (0.04, -0.04):
         lp.ball((x, 0.1, 0.09), (0.025, 0.015, 0.025), (0.15, 0.12, 0.1), subdiv=1, ao=0)
     groups["d_skull"] = lp.take_parts()
+    for i in range(7):
+        a = i*2.399
+        lp.rock((math.cos(a)*.61,math.sin(a)*.42,.06),(.29,.26,.17),red_rock if i%3 else sand_dark,
+                seed=i+63,subdiv=1)
+    for i in range(13):
+        lp.blade((0,0,.02),.42+.05*(i%3),.115,.014,(.21,.45,.375) if i%2 else cactus,
+                 rot=(23+i*4,0,i*137.5),tip=.78,seg=3)
+    groups["edge_cluster"] = lp.take_parts()
     return groups
 
 
@@ -405,6 +470,18 @@ def forest_kit():
         lp.box((0, 0.36, z), (0.36 - k * 0.06, 0.04, 0.06), glow, bevel=0.012, ao=0)
     lp.box((0, 0.36, 1.7), (0.06, 0.04, 0.9), glow, bevel=0.012, ao=0)
     lp.rock((0, 0, 2.95), (0.48, 0.34, 0.15), moss, seed=68, jitter=0.15, flat_bottom=False)
+    for i in range(3):
+        points = []
+        for j in range(13):
+            a = i*math.tau/3 + j*.46
+            points.append((math.cos(a)*(.59-.013*j),math.sin(a)*.388,j*.248))
+        lp.tube(points,[.114-.008*j for j in range(13)],bark,seg=6)
+    for side in [-1,1]:
+        lp.tube([(0,0,2.83),(side*.48,0,3.24),(side*.63,0,3.68),(side*.47,0,3.95)],
+                [.176,.119,.066,.008],bark,seg=6)
+        lp.tube([(side*.45,0,3.21),(side*.81,0,3.39),(side*.88,0,3.57)],
+                [.098,.044,.004], moss, seg=5)
+    lp.ball((0,0,3.44),(.146,.146,.29),glow,subdiv=1,ao=0)
     groups["standing_stone"] = lp.take_parts()
     lp.part("sway", (0, 0, 0))
     for i in range(6):
@@ -418,4 +495,16 @@ def forest_kit():
                                       (-0.1, 0.12, 80, (0.5, 0.25, 0.1)))):
         lp.blade((x, y, 0.006), 0.14, 0.09, 0.006, c, rot=(0, 0, a), tip=0.45, seg=3, ao=0)
     groups["d_leaves"] = lp.take_parts()
+    for i in range(4):
+        a = i*2.399
+        x, y, h = math.cos(a)*.43, math.sin(a)*.53, .145+.065*i
+        lp.cyl((x,y,h*.5),.031,h,BONE,verts=6)
+        lp.lathe((x,y,h),[(.15,0),(.13,.096),(.013,.137)], cap if i%2 else glow, seg=7, ao=0)
+        lp.rock((x,y,.03),(.36,.28,.09),moss,subdiv=1,seed=i+97)
+    lp.part("sway",(0,0,0))
+    for i in range(14):
+        lp.blade((0,0,.02),.56+.045*(i%4),.14,.015,leaf if i%2 else (.31,.48,.13),
+                 rot=(20+i*3,0,i*137.5),tip=.65,curve=.15,seg=3)
+    lp.part("body")
+    groups["edge_cluster"] = lp.take_parts()
     return groups

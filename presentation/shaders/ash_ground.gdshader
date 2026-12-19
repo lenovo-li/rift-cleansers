@@ -40,24 +40,46 @@ void fragment() {
 	float layer = smoothstep(0.2, 0.84, n + (grit - 0.5) * 0.3);
 	vec3 col = mix(ash_color.rgb, stone_color.rgb, layer);
 	float metal = 0.0;
+	float sheen = 0.0;
+	float cloud = texture(noise_tex, p * 0.004 + TIME * vec2(0.0016, 0.0007)).r;
+	float dist = length(p);
 	if (biome == 0) {
 		float r = length(p);
 		metal = seal(p, r) * smoothstep(0.08, 0.55, grit + luminosity);
 		col = (rock * vec3(0.94, 1.09, 1.22) + col * 0.31) * vec3(0.46, 0.56, 0.68) * (1.04 - layer * 0.62);
 		col = mix(col, vec3(0.46, 0.27, 0.108), metal * 0.74);
+		// Runoff darkens the joints, with worn metal most visible near the plaza.
+		sheen = smoothstep(0.43, 0.82, n + 0.14 * grit) * (1.0 - metal);
+		col *= 1.0 - 0.31 * sheen;
 		EMISSION = ember_color.rgb * metal * 0.16;
 	} else if (biome == 1) {
 		float drift = texture(noise_tex, vec2(p.x * 0.008, p.y * 0.052) + n * 0.1).r;
-		col *= 0.65 + drift * 0.55 + luminosity;
-		col += vec3(0.18, 0.32, 0.42) * line(n - 0.45, 0.002) * (1.0 - drift);
+		float lake = (1.0 - smoothstep(7.1, 12.0, dist + 5.0 * (n - 0.5))) * 0.78;
+		float thin = texture(noise_tex, p * 0.028 + n * 0.018).r;
+		float fracture = (1.0 - smoothstep(0.002, 0.015, abs(thin - 0.5))) * (0.28 + 0.72 * grit);
+		col *= 0.74 + drift * 0.4;
+		col = mix(col, vec3(0.041, 0.176, 0.29) * (0.83 + 0.5 * thin), lake);
+		col += vec3(0.15, 0.27, 0.34) * fracture * (0.08 + lake);
+		sheen = lake * 1.6;
 	} else if (biome == 2) {
 		float wave = sin(p.y * 5.5 + p.x * 1.2 + 18.0 * n);
-		col *= 0.76 + wave * 0.1 + grit * 0.42;
+		col *= 0.75 + wave * 0.069 + grit * 0.34;
+		float a = atan(p.y, p.x + 0.001);
+		float ray = abs(sin(8.0 * a));
+		float star = line(dist + ray * 3.8 - 8.1, 0.12);
+		float tiles = line(dist - 9.45, 0.51) * smoothstep(0.06, 0.19, abs(sin(32.0 * a)));
+		float uncovered = smoothstep(0.23, 0.62, n + 0.092 * grit);
+		col = mix(col, vec3(0.037, 0.116, 0.136), (star + tiles) * uncovered * 0.82);
+		col = mix(col, vec3(0.32, 0.085, 0.043), line(abs(dist - 9.45) - 0.77, 0.09) * uncovered);
 	} else {
-		float moss = smoothstep(0.45, 0.78, grit * 0.55 + n * 0.6);
-		col = mix(col * (0.7 + luminosity * 4.0), vec3(0.11, 0.16, 0.03), moss * 0.6);
+		float moss = smoothstep(0.22, 0.76, grit * 0.24 + n * 0.78);
+		float path = 1.0 - smoothstep(0.9, 3.7, min(abs(p.x), abs(p.y)) + (n - 0.5) * 5.5);
+		col = mix(col * (0.67 + luminosity), vec3(0.052, 0.105, 0.029), moss);
+		col = mix(col, vec3(0.087, 0.068, 0.049) * (0.46 + grit + luminosity), path * 0.83);
+		col *= 0.75 + smoothstep(0.28, 0.76, cloud) * 0.75;
 	}
+	col *= 0.80 + 0.28 * cloud;
 	ALBEDO = col;
-	ROUGHNESS = clamp(0.91 - 0.32 * layer * grout_strength - metal * 0.26, 0.34, 0.96);
+	ROUGHNESS = clamp(0.91 - 0.32 * layer * grout_strength - metal * 0.26 - sheen * 0.36, 0.34, 0.96);
 	METALLIC = metal * 0.48;
 }

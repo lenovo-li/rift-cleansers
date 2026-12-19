@@ -51,13 +51,10 @@ def check_dependencies():
         print("请修改脚本中的 GODOT_PATH")
         return False
 
-    # 检查 ice_servers.json
-    ice_file = PROJECT_ROOT / "ice_servers.json"
-    if ice_file.exists():
-        print("[提示] 检测到 ice_servers.json，将一起打包")
-    else:
-        print("[警告] 未找到 ice_servers.json")
-        print("[警告] P2P 联机在对称 NAT 环境可能失败")
+    preset = (PROJECT_ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+    if 'exclude_filter="ice_servers.json"' not in preset.splitlines():
+        print("[Build] 缺少 TURN 配置排除规则，停止导出")
+        return False
 
     return True
 
@@ -98,6 +95,10 @@ def verify_files():
 
     if missing:
         print(f"[错误] 缺少文件: {', '.join(missing)}")
+        return False
+
+    if any(p.name.lower() == "ice_servers.json" for p in WINDOWS_DIR.rglob("*")):
+        print("[Build] 输出目录含本地 TURN 配置，停止打包")
         return False
 
     # 检查 WebRTC DLL
@@ -163,10 +164,9 @@ def main():
     print(f"[信息] 当前版本: {version}\n")
 
     # 执行打包流程
-    clean_build()
-
     if not check_dependencies():
         return 1
+    clean_build()
 
     if not export_game():
         return 1

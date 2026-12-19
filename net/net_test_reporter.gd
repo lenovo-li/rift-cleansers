@@ -6,6 +6,8 @@ var _path: String = ""
 var _quit_after: float = -1.0
 var _elapsed: float = 0.0
 var _next: float = 1.0
+var _interval := 1.0
+var _next_write := 1.0
 var _history: Array = []
 var _net: NetSession = null
 var _immortal: bool = false
@@ -16,7 +18,9 @@ var _shot_at: float = -1.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--net-report="):
+		if arg == "--sample-host":
+			_interval = 0.2
+		elif arg.begins_with("--net-report="):
 			_path = arg.get_slice("=", 1)
 		elif arg.begins_with("--quit-after="):
 			_quit_after = float(arg.get_slice("=", 1))
@@ -42,10 +46,12 @@ func _process(delta: float) -> void:
 	if _net == null:
 		_net = get_parent().get("net") as NetSession
 	if _elapsed >= _next and _net != null and not _path.is_empty():
-		_next += 1.0
+		_next += _interval
 		var r: Dictionary = _net.report()
 		r["wall"] = Time.get_unix_time_from_system()
 		_history.append(r)
+	if not _history.is_empty() and _elapsed >= _next_write:
+		_next_write += 1.0
 		var f: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
 		if f != null:
 			f.store_string(JSON.stringify(_history))

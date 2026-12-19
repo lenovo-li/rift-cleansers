@@ -14,7 +14,7 @@ func _init() -> void:
 		if not (file_name.begins_with("test_") and file_name.ends_with(".gd")):
 			continue
 		var script: GDScript = load("%s/%s" % [TEST_DIR, file_name]) as GDScript
-		if script == null:
+		if script == null or not script.can_instantiate():
 			printerr("[FAIL] %s: 脚本加载失败" % file_name)
 			failed += 1
 			continue

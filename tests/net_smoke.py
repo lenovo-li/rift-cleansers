@@ -46,19 +46,25 @@ def main():
     ap.add_argument("--host-map", default="", help="主机用的地图；客户端保持默认，验证换图握手")
     ap.add_argument("--p2p", action="store_true", help="用 WebRTC P2P 代替 ENet")
     ap.add_argument("--arena", action="store_true", help="主机开 Boss 竞技场模式")
+    ap.add_argument("--loopback-only", action="store_true", help="仅本机候选，不使用 STUN/TURN")
+    ap.add_argument("--stress", type=int, default=0)
     opt = ap.parse_args()
     tmp = tempfile.mkdtemp(prefix="net_smoke_")
     sig = os.path.join(tmp, "signal").replace("\\", "/")
     host_rep, c1_rep, c2_rep = (os.path.join(tmp, n) for n in ("host.json", "client1.json", "client2.json"))
     common = ["--bot", "--port=%d" % PORT, "--lag=%d" % opt.lag]
+    if opt.loopback_only:
+        common.append("--loopback-only")
     host_mode = ["--p2p-host", "--p2p-dir=" + sig] if opt.p2p else ["--host"]
     join_mode = ["--p2p-join", "--p2p-dir=" + sig] if opt.p2p else ["--join=127.0.0.1"]
     kill_at, gap = opt.seconds * 0.4, 6.0
 
     host_map = ["--map=" + opt.host_map] if opt.host_map else []
+    if opt.stress:
+        host_map.append("--stress=%s" % opt.stress)
     if opt.arena:
         host_map.append("--arena")
-    host, hlog = launch(opt.godot, host_mode + ["--name=主机", "--net-report=" + host_rep,
+    host, hlog = launch(opt.godot, host_mode + ["--sample-host", "--name=主机", "--net-report=" + host_rep,
                                     "--quit-after=%d" % (opt.seconds + 5)] + common + host_map, os.path.join(tmp, "host.log"))
     time.sleep(3.0)
     c1, c1log = launch(opt.godot, join_mode + ["--name=客户端", "--token=" + TOKEN,
@@ -77,10 +83,10 @@ def main():
     for f in (hlog, c1log, c2log):
         f.close()
     # P2P 靠 4 秒心跳判定掉线（ENet 约 3 秒），检查窗口放宽一点
-    return check(load(host_rep), load(c1_rep), load(c2_rep), disconnect_wall, tmp, 7.0 if opt.p2p else 5.0)
+    return check(load(host_rep), load(c1_rep), load(c2_rep), disconnect_wall, tmp, 7.0 if opt.p2p else 5.0, opt.arena)
 
 
-def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0):
+def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0, arena=False):
     fails, info = [], []
 
     def expect(cond, msg):
@@ -92,10 +98,12 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0):
     expect(len(w1) > 5 and w1[0]["slot"] == 1, "客户端 1 加入并分配到槽位 1")
     expect(len(w2) > 5 and w2[0]["slot"] == 1, "重连后客户端回到槽位 1（令牌匹配）")
 
+    expect(all(r.get("arena") == arena for r in host + w1 + w2), "主机、加入及重连模式一致")
     # 一致性：等级、技能、装备必须一致；敌人数和位置允许快照/延迟误差
     mism, pos_err, enemy_err = 0, [], []
     for r in w1 + w2:
-        h = nearest(host, r["wall"])
+        # 根据客户端已同步的局内时刻对齐，避免以收包时间比较不同升级阶段。
+        h = min(host, key=lambda row: abs(row["time"] - r["time"])) if host else None
         if h is None:
             continue
         if abs(h["level"] - r["level"]) > 1:
@@ -104,14 +112,14 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0):
             hp = h["players"].get(slot)
             if hp is None:
                 continue
-            if cp["skills"] != hp["skills"] or cp["equip"] != hp["equip"]:
+            if cp["skills"] != hp["skills"] or cp["equip"] != hp["equip"] or cp["slots"] != hp["slots"]:
                 mism += 1
             dx, dz = cp["pos"][0] - hp["pos"][0], cp["pos"][1] - hp["pos"][1]
             pos_err.append((dx * dx + dz * dz) ** 0.5)
         if h["enemies"] > 0:
             enemy_err.append(abs(r["enemy_views"] - h["enemies"]) / h["enemies"])
     samples = len(w1) + len(w2)
-    expect(mism <= max(2, samples // 10), "等级/技能/装备不一致样本 %d / %d（允许升级瞬间的少量）" % (mism, samples))
+    expect(mism <= max(2, samples // 10), "等级/技能/槽位/装备不一致计数 %d / %d（允许升级瞬间的少量）" % (mism, samples))
     if pos_err:
         pos_err.sort()
         expect(pos_err[len(pos_err) // 2] < 3.0, "玩家位置误差中位数 %.2f m（记录时刻不同步，允许 < 3 m）" % pos_err[len(pos_err) // 2])
@@ -120,16 +128,19 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0):
         expect(enemy_err[len(enemy_err) // 2] < 0.15, "客户端敌人视图数量误差中位数 %.1f%%" % (100 * enemy_err[len(enemy_err) // 2]))
 
     boss_err = []
+    phase_errors = 0
     for r in w1 + w2:
-        h = nearest(host, r["wall"])
+        # 根据客户端已同步的局内时刻对齐，避免以收包时间比较不同升级阶段。
+        h = min(host, key=lambda row: abs(row["time"] - r["time"])) if host else None
         if h and h["boss_hp"] > 0 and r["boss_hp"] > 0:
             boss_err.append(abs(h["boss_hp"] - r["boss_hp"]) / max(1.0, h["boss_hp"]))
             if h["boss_phase"] != r["boss_phase"] and abs(h["wall"] - r["wall"]) < 0.3:
-                mism += 1
+                phase_errors += 1
     if boss_err:
+        expect(phase_errors <= 1, "Boss 阶段差异 %d 次" % phase_errors)
         boss_err.sort()
         expect(boss_err[len(boss_err) // 2] < 0.1, "Boss 血量误差中位数 %.1f%%（%d 个样本）" % (100 * boss_err[len(boss_err) // 2], len(boss_err)))
-    if host and host[-1]["time"] > 540:
+    if host and (host[-1]["time"] > 180 or (arena and any(h["boss_hp"] > 0 for h in host))):
         expect(bool(boss_err), "Boss 登场后客户端收到 Boss 状态")
 
     during = [r for r in host if disconnect_wall + 1.5 < r["wall"] < disconnect_wall + takeover_by]

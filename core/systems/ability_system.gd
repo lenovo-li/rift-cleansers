@@ -20,6 +20,7 @@ var _cooldowns: Dictionary = {}  # skill_id -> 剩余秒数
 ## 技能栏：已学技能按习得顺序排列（最多 UpgradeSystem.MAX_SKILLS 个），按键 skill_i 施放 equipped[i]。
 ## 技能池可以远大于技能栏（文档 10：每角色 15 个可选，只能装 6 个）。
 var equipped: Array[String] = []
+var loadout_version := 0
 
 
 func pool() -> Array[String]:
@@ -36,6 +37,7 @@ func add_skill(skill: Skill) -> void:
 	_cooldowns[skill.skill_id] = 0.0
 	if not skill.skill_id in equipped:
 		equipped.append(skill.skill_id)
+		loadout_version += 1
 
 
 ## 卸下技能（技能替换用）。返回原栏位下标，未拥有返回 -1。
@@ -45,6 +47,7 @@ func remove_skill(skill_id: String) -> int:
 	_cooldowns.erase(skill_id)
 	if idx >= 0:
 		equipped.remove_at(idx)
+		loadout_version += 1
 	return idx
 
 

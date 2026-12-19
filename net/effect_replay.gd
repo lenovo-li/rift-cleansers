@@ -78,6 +78,8 @@ static func play(ev: Array, scene: Node, my_slot: int, players_by_slot: Dictiona
 			if ev.size() > 4:
 				bl.color = ev[4]
 			bl.visual_only = true
+			if ev.size() > 5:
+				bl._elapsed = ev[5]
 			scene.add_child(bl)
 			bl.global_position = ev[1]
 		"telegraph":

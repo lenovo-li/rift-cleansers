@@ -10,7 +10,7 @@ class_name P2PLink extends RefCounted
 signal code_ready(code: String)
 
 const CODE_PREFIX: String = "LJ1-"
-const PROTOCOL: int = 1
+const PROTOCOL: int = 2
 ## 公共 STUN（只用来探测自己的公网地址，不转发游戏数据）。国内可用的放前面，不通的会被跳过。
 const STUN_SERVERS: Array = [
 	{"urls": ["stun:stun.miwifi.com:3478"]},
@@ -19,7 +19,7 @@ const STUN_SERVERS: Array = [
 	{"urls": ["stun:stun.l.google.com:19302"]},
 ]
 ## TURN 中转（双方都无法直连时转发数据）需要账号，不进仓库。按顺序找第一个存在的文件：
-## exe 同目录（打包后可直接改）→ res://（打包时一起带上，被 .gitignore 忽略）。
+## exe 同目录（打包后可直接改）→ res://（仅开发环境，发布排除）。
 ## 格式：{"iceServers": [{"urls": ["turn:host:port"], "username": "...", "credential": "..."}]}
 const TURN_CONFIG_FILE: String = "ice_servers.json"
 ## 候选收集最多等这么久（有 STUN 不通时收集状态可能迟迟不完成，已拿到的候选通常足够）。
@@ -172,6 +172,8 @@ static func candidate_type(cand: String) -> String:
 
 
 static func ice_servers() -> Array:
+	if "--loopback-only" in OS.get_cmdline_user_args():
+		return []
 	return STUN_SERVERS + turn_servers()
 
 

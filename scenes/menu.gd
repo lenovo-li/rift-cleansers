@@ -274,6 +274,7 @@ func _on_p2p_host() -> void:
 
 ## P2P 好友：先在菜单里交换连接码，连上房主后再进游戏。
 func _on_p2p_join() -> void:
+	BossArenaConfig.reset()
 	_read_common()
 	var panel: P2PPanel = P2PPanel.build(false)
 	panel.joined.connect(func() -> void:

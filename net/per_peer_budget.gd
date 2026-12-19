@@ -21,6 +21,40 @@ func _init(p_peer: int, p_slot: int) -> void:
 	budget_remaining = BUDGET_PER_SEC
 
 
+## 每轮先发送首领、精英，近敌与远敌分别轮转，避免固定尾部长期收不到更新。
+var _near_cursor := 0
+var _far_cursor := 0
+
+
+func select_enemies(enemies: Array) -> Array:
+	var selected := []
+	var near := []
+	var far := []
+	for enemy: Enemy in enemies:
+		var d := enemy.global_position.distance_squared_to(last_player_pos)
+		if enemy is Boss or enemy.is_elite():
+			selected.append(enemy)
+		elif d <= 144.0:
+			near.append(enemy)
+		elif d <= VISION_RADIUS * VISION_RADIUS:
+			far.append(enemy)
+	# 留出玩家、世界和表现的发送空间。每 100 ms 最多约 2.6 KiB 敌群。
+	var room := maxi(0, 232 - selected.size())
+	var close := mini(near.size(), maxi(room - mini(64, far.size()), 0))
+	_near_cursor = _rotate(selected, near, _near_cursor, close)
+	_far_cursor = _rotate(selected, far, _far_cursor, room - close)
+	return selected
+
+
+static func _rotate(out: Array, items: Array, cursor: int, limit: int) -> int:
+	if items.is_empty():
+		return 0
+	var n := mini(limit, items.size())
+	for i in n:
+		out.append(items[(cursor + i) % items.size()])
+	return (cursor + n) % items.size()
+
+
 ## 每帧调用：补充预算
 func update(delta: float) -> void:
 	budget_remaining = minf(budget_remaining + BUDGET_PER_SEC * delta, BUDGET_PER_SEC * 0.2)

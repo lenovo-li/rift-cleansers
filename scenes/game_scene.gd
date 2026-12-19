@@ -89,6 +89,7 @@ func _ready() -> void:
 	SkillVfx.reset_counters()
 	SkillVfx.warmup(self, _player.global_position)  # 预编译特效着色器，避免第一次施放卡顿
 	_player.hurt.connect(func(amount: float) -> void:
+		_upgrade_panel.note_hit()
 		DamageNumbers.spawn(self, _player.global_position, amount, DamageNumbers.Kind.PLAYER)
 		_hud.flash_hurt(amount))
 	if NetConfig.is_online():
@@ -379,7 +380,7 @@ func _achievement_context() -> Dictionary:
 		tiers = 0
 		for id: String in _player.ability_system.pool():
 			var skill: Skill = _player.ability_system.get_skill(id)
-			if skill != null and skill.get_tier() >= 4:
+			if skill != null and skill.fully_evolved():
 				tiers += 1
 		gear = _player.stats.equipment.size()
 	return {"boss_affix": _boss_affix, "players": maxi(1, PlayerQuery.all(get_tree()).size()),

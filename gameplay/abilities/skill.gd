@@ -12,9 +12,15 @@ func set_level(value: int) -> void:
 	level = clampi(value, 1, max_level)
 
 
-## 进化档位阈值（升序）。默认只有一档。
+const Catalog = preload("res://gameplay/abilities/skill_catalog.gd")
+
 func get_tier_thresholds() -> Array[int]:
-	return [1]
+	return Catalog.TIERS
+
+
+func fully_evolved() -> bool:
+	var thresholds := get_tier_thresholds()
+	return thresholds.size() > 1 and level >= thresholds[-1]
 
 
 ## 当前档位 = 不超过 level 的最大阈值。例如阈值 [1,3,5,8]、level 4 -> 档位 3。

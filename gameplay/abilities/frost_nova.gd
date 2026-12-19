@@ -16,10 +16,6 @@ func _init() -> void:
 	max_level = 999
 
 
-func get_tier_thresholds() -> Array[int]:
-	return [1, 3, 5, 8]
-
-
 func get_cooldown() -> float:
 	return 8.0
 

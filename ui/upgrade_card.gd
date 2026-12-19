@@ -7,6 +7,7 @@ signal clicked
 
 const CARD_SIZE: Vector2 = Vector2(280, 320)
 const TYPE_INFO: Dictionary = {
+	"skill_swap": ["技能替换", Color(0.4, 0.8, 0.85)],
 	"skill_new": ["新技能", Color(0.35, 0.75, 1.0)],
 	"skill_up": ["技能升级", Color(0.45, 0.6, 1.0)],
 	"passive": ["被动", Color(0.75, 0.45, 1.0)],
@@ -101,6 +102,9 @@ func set_choice(choice: Dictionary, index: int) -> void:
 	var color: Color = EVOLVE_COLOR if evolve else info[1]
 	_key.text = "0" if index == 9 else str(index + 1)
 	_badge.text = "进化！" if evolve else info[0]
+	if choice.get("recommended", false):
+		_badge.text = "推荐 · " + _badge.text
+		color = Color(0.44, 0.94, 0.78) if not evolve else color
 	_badge.add_theme_color_override("font_color", color)
 	# 类型已由标签说明，标题去掉「新技能：」「被动：」前缀
 	var title: String = choice.get("title", "")

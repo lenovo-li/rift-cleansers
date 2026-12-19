@@ -118,7 +118,7 @@ godot --path . scenes/menu.tscn -- --join=192.168.1.100 --name=玩家2 --char=sh
 
 - **主机权威**：主机运行完整模拟，客户端预测自己的移动
 - **掉线托管**：AI 机器人自动接管，断线重连保留进度
-- **共享等级**：每个玩家各自三选一
+- **共享等级**：每人独立从最多十张卡中选择一项，可刷新两次，优先标注三张推荐技能卡
 - **地图同步**：客户端地图不一致时自动换图重进
 - **天赋校验**：客户端天赋随握手发送，主机按上限校验
 
@@ -171,7 +171,7 @@ python tools/ui/generate_theme.py
 ### 单元测试
 
 ```bash
-# 运行所有单元测试（83 个）
+# 运行所有单元测试
 godot --headless --path . --script res://tests/run_all_tests.gd
 ```
 
@@ -181,7 +181,7 @@ godot --headless --path . --script res://tests/run_all_tests.gd
 # 第 1 分钟升级测试（升级 4-6 次）
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_first_minute.gd
 
-# 完整 10 分钟对局
+# 六波生存对局（18 分钟出现最终首领）
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_full_run.gd -- --char=shadow_walker --map=sand_ruins --seed=3
 
 # Boss 专项测试
@@ -195,7 +195,7 @@ python tests/sim_batch.py --chars iron_guard,elementalist,shadow_walker,cleric -
 
 ```bash
 # 联机烟雾测试（掉线重连，--p2p 改走 WebRTC）
-python tests/net_smoke.py --seconds 60 --host-map=ash_citadel --p2p
+python tests/net_smoke.py --seconds 60 --host-map=ashen_city --p2p
 
 # 单进程 P2P 握手测试
 godot --path . --script res://tests/p2p_loopback.gd

@@ -14,10 +14,6 @@ func _init() -> void:
 	max_level = 999
 
 
-func get_tier_thresholds() -> Array[int]:
-	return [1, 3, 5, 8]
-
-
 func get_cooldown() -> float:
 	return 10.0
 
@@ -29,7 +25,7 @@ func shield_amount() -> float:
 
 func cast(ctx: SkillContext) -> Dictionary:
 	var tier: int = get_tier()
-	var amount: float = shield_amount() * ctx.heal_mult
+	var amount: float = shield_amount() * ctx.heal_mult * ctx.defense_mult
 	var shielded: Array[Vector3] = []
 	for a: Variant in ctx.allies_in_radius(ctx.origin, RANGE * ctx.area_mult):
 		var st: CharacterStats = a.stats

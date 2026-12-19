@@ -110,7 +110,38 @@ static func roll_choices(abilities: AbilitySystem, stats: CharacterStats, rng: R
 
 	for option in result:
 		option["path_hint"] = Builds.hint(option, abilities.equipped)
+	_recommend(result, abilities)
 	return result
+
+
+## 仅打标，不改变抽取权重、顺序或快捷键。优先凑成流派和跨过进化阈值。
+static func _recommend(options: Array[Dictionary], abilities: AbilitySystem) -> void:
+	var scores := {}
+	for i in options.size():
+		var option := options[i]
+		if option.type not in ["skill_up", "skill_new", "skill_swap"]:
+			continue
+		var parts := str(option.id).split("→")
+		var id := parts[-1]
+		var owned := abilities.equipped.duplicate()
+		if parts.size() == 2:
+			owned.erase(parts[0])
+		var score := 1
+		if option.type == "skill_up":
+			var skill := abilities.get_skill(id)
+			score += 4 if skill.level + 1 in skill.get_tier_thresholds() else 1
+			owned.erase(id)
+		for path in Builds.PATHS:
+			if (path[1] == id and path[2] in owned) or (path[2] == id and path[1] in owned):
+				score += 6
+		for other in owned:
+			if not Elements.of(id).is_empty() and Elements.of(id) == Elements.of(other):
+				score += 1
+		scores[i] = score
+	for n in mini(3, scores.size()):
+		var best: int = scores.find_key(scores.values().max())
+		options[best]["recommended"] = true
+		scores.erase(best)
 
 
 static func _shuffle(arr: Array[Dictionary], rng: RandomNumberGenerator) -> void:
@@ -125,7 +156,7 @@ static func apply(choice: Dictionary, abilities: AbilitySystem, stats: Character
 	match choice.type:
 		"skill_new":
 			var skill: Skill = SkillFactory.create(choice.id)
-			if skill == null:
+			if skill == null or abilities.equipped.size() >= MAX_SKILLS or abilities.get_skill(choice.id) != null:
 				return false
 			abilities.add_skill(skill)
 			return true
@@ -142,7 +173,9 @@ static func apply(choice: Dictionary, abilities: AbilitySystem, stats: Character
 			var old_id: String = parts[0]
 			var new_id: String = parts[1]
 			var old_skill: Skill = abilities.get_skill(old_id)
-			var old_level: int = old_skill.level if old_skill != null else 1
+			if old_skill == null or abilities.get_skill(new_id) != null:
+				return false
+			var old_level: int = old_skill.level
 			var new_skill: Skill = SkillFactory.create(new_id)
 			if new_skill == null:
 				return false
@@ -189,7 +222,7 @@ static func _tier_hint(skill: Skill, next_level: int) -> String:
 
 static func _new_skill_desc(skill_id: String) -> String:
 	var elem: String = Elements.of(skill_id)
-	return "元素：%s" % elem if not elem.is_empty() else "新技能"
+	return "元素 %s" % Elements.display_name(elem) if not elem.is_empty() else "无元素"
 
 
 static func _swap_desc(old_id: String, new_id: String) -> String:

@@ -2,10 +2,7 @@ extends RefCounted
 ## 一次施法只解析一次已拥有技能。独立于移动、输入和网络预测。
 
 static func prepare(skill_id: String, ctx: SkillContext, ability_system: AbilitySystem, stats: CharacterStats) -> void:
-	var skill_ids: Array[String] = []
-	for sid: String in ability_system.pool():
-		if ability_system.get_skill(sid) != null:
-			skill_ids.append(sid)
+	var skill_ids := ability_system.equipped
 
 	# 元素共鸣
 	var has_crystal: bool = stats.has_equipment("resonance_crystal")
@@ -56,12 +53,14 @@ static func prepare(skill_id: String, ctx: SkillContext, ability_system: Ability
 	var syn: Dictionary = SkillSynergy.bonuses_for(skill_id, skill_ids)
 	ctx.damage_mult *= syn.damage * EquipmentEffects.damage_mult(stats, skill_id)
 
+	ability_system.cooldown_overrides[skill_id] = syn.cooldown
+	ctx.heal_mult *= syn.support
+	ctx.defense_mult = syn.defensive
+	ctx.element_mods["dot_mult"] = ctx.element_mods.get("dot_mult", 1.0) * syn.dot
 	# 合并装备 element_mods（不覆盖共鸣设置的值）
 	var equip_mods: Dictionary = EquipmentEffects.element_mods(stats, skill_id)
 	for k: String in equip_mods:
-		if k == "dot_mult":
-			ctx.element_mods[k] = ctx.element_mods.get(k, 1.0) * syn.dot * float(equip_mods[k])
-		elif not ctx.element_mods.has(k):
+		if not ctx.element_mods.has(k):
 			ctx.element_mods[k] = equip_mods[k]
 		else:
 			# intensity_mult 等需要叠乘的
@@ -80,7 +79,7 @@ static func prepare(skill_id: String, ctx: SkillContext, ability_system: Ability
 	ctx.extra_elements = EquipmentEffects.extra_elements(stats, elem, ctx.intensity)
 
 	if skill_id == "taunt":
-		ctx.area_mult = stats.taunt_radius_multiplier()
+		ctx.area_mult *= stats.taunt_radius_multiplier()
 	UpgradeSystem.Builds.apply(skill_id, ability_system.equipped, ctx)
 
 

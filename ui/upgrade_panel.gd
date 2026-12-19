@@ -132,7 +132,19 @@ func show_remote(choices: Array, remaining: int, can_refresh_count: int = 0) -> 
 	_display(choices)
 
 
+var _opened_ms := 0
+var _hits := 0
+
+
+func note_hit() -> void:
+	if visible:
+		_hits += 1
+
+
 func _display(choices: Array) -> void:
+	if not visible:
+		_opened_ms = Time.get_ticks_msec()
+		_hits = 0
 	_choices.clear()
 	for c: Variant in choices:
 		_choices.append(c)
@@ -213,6 +225,8 @@ func _pick(index: int) -> void:
 	if pause_game:
 		get_tree().paused = false
 
+	print_verbose("[Upgrade.Pick] online=%s ms=%d hits=%d recommended=%s" % [
+		not pause_game, Time.get_ticks_msec() - _opened_ms, _hits, c.get("recommended", false)])
 	chosen.emit(c, index)
 
 	if _queue > 0 and not _remote:

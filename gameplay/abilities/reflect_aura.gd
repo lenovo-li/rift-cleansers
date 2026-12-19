@@ -17,10 +17,6 @@ func _init() -> void:
 	max_level = 999
 
 
-func get_tier_thresholds() -> Array[int]:
-	return [1, 3, 5, 8]
-
-
 func get_cooldown() -> float:
 	return 14.0
 
@@ -30,6 +26,7 @@ func cast(ctx: SkillContext) -> Dictionary:
 	var duration: float = BASE_DURATION * (1.6 if tier >= 8 else 1.0)
 	var reflect: float = 0.8 if tier >= 3 else 0.5
 	var reduction: float = 0.4 if tier >= 8 else 0.2
+	reduction = minf(0.85, reduction * ctx.defense_mult)
 	if tier >= 5:
 		var zone: GroundZone = GroundZone.new(ctx.origin, ctx.origin, AURA_RADIUS * ctx.area_mult,
 				AURA_DPS * ctx.damage_mult, duration)

@@ -7,7 +7,7 @@ signal strike_landed(strike: Dictionary, hits: int)
 
 var zones: Array[GroundZone] = []
 var strikes: Array[Dictionary] = []
-## 该角色可学的 6 个技能（HUD 技能栏顺序、升级三选一的候选池）。空时退回 SkillFactory.SKILL_IDS。
+## 该角色可学的技能，顺序也用于联机索引。空时退回 SkillFactory.SKILL_IDS。
 var skill_pool: Array[String] = []
 ## 所有技能冷却倍率（天赋）。
 var cooldown_mult: float = 1.0
@@ -18,7 +18,7 @@ var _cooldowns: Dictionary = {}  # skill_id -> 剩余秒数
 
 
 ## 技能栏：已学技能按习得顺序排列（最多 UpgradeSystem.MAX_SKILLS 个），按键 skill_i 施放 equipped[i]。
-## 技能池可以远大于技能栏（文档 10：每角色 15 个可选，只能装 6 个）。
+## 技能池可以远大于技能栏（每角色 10 个可选，只能装 6 个）。
 var equipped: Array[String] = []
 var loadout_version := 0
 
@@ -102,6 +102,7 @@ func cast(skill_id: String, ctx: SkillContext) -> Dictionary:
 		if zone.element.is_empty():
 			zone.element = ctx.element
 			zone.intensity = ctx.intensity
+		if zone.element_mods.is_empty():
 			zone.element_mods = ctx.element_mods
 	zones.append_array(ctx.new_zones)
 	strikes.append_array(ctx.new_strikes)

@@ -15,40 +15,15 @@ const COLORS: Dictionary = {
 ## 每次命中附着的默认元素强度
 const DEFAULT_INTENSITY: float = 25.0
 
-const SKILL_ELEMENTS: Dictionary = {
-	# 铁卫
-	"shield_bash": "", "whirlwind": "wind", "taunt": "", "charge": "fire", "ground_slam": "",
-	"reflect_aura": "", "iron_wall": "", "war_cry": "shadow", "earthquake": "", "flame_cleave": "fire",
-	# 元素术士
-	"fireball": "fire", "ice_lance": "ice", "frost_nova": "ice", "chain_lightning": "lightning",
-	"meteor": "fire", "storm_field": "lightning", "firestorm": "fire", "ice_wall": "ice",
-	"tornado": "wind", "acid_rain": "poison",
-	# 影行者
-	"shadow_step": "shadow", "fan_of_knives": "", "death_mark": "shadow", "blade_flurry": "",
-	"smoke_bomb": "shadow", "execute": "shadow", "shadow_clone": "shadow", "lethal_strike": "",
-	"venom_blades": "poison", "shadow_nova": "shadow",
-	# 牧师
-	"holy_nova": "holy", "smite": "holy", "sanctuary": "holy", "divine_shield": "holy",
-	"blessing": "holy", "divine_intervention": "holy", "purify": "holy", "judgment": "holy",
-	"holy_fire": "fire", "hammer_of_light": "holy",
-	# 通用
-	"wind_blade": "wind", "toxic_cloud": "poison", "life_drain": "shadow", "thunder_strike": "lightning",
-	"cyclone": "wind",
-}
-## 个别技能的元素强度（重击类更高）。未列出的用 DEFAULT_INTENSITY。
-const SKILL_INTENSITY: Dictionary = {
-	"meteor": 45.0, "frost_nova": 30.0, "ice_wall": 35.0, "judgment": 40.0, "thunder_strike": 35.0,
-	"storm_field": 15.0, "toxic_cloud": 15.0, "acid_rain": 15.0, "sanctuary": 10.0, "firestorm": 20.0,
-	"holy_fire": 20.0, "whirlwind": 15.0,
-}
+const Catalog = preload("res://gameplay/abilities/skill_catalog.gd")
 
 
 static func of(skill_id: String) -> String:
-	return str(SKILL_ELEMENTS.get(skill_id, ""))
+	return Catalog.DATA.get(skill_id, {}).get("element", "")
 
 
 static func intensity_of(skill_id: String) -> float:
-	return float(SKILL_INTENSITY.get(skill_id, DEFAULT_INTENSITY))
+	return Catalog.DATA.get(skill_id, {}).get("intensity", DEFAULT_INTENSITY)
 
 
 static func display_name(element: String) -> String:

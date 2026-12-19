@@ -8,31 +8,7 @@ const NAMES: Dictionary = {
 	"mobility": "机动", "defensive": "防御", "support": "辅助", "chain": "连锁", "summon": "召唤",
 }
 
-const SKILL_TAGS: Dictionary = {
-	# 铁卫
-	"shield_bash": ["single", "cc"], "whirlwind": ["aoe", "dot"], "taunt": ["cc", "defensive"],
-	"charge": ["mobility", "single"], "ground_slam": ["aoe", "cc"], "reflect_aura": ["defensive"],
-	"iron_wall": ["defensive", "cc"], "war_cry": ["aoe", "support"], "earthquake": ["aoe", "cc"],
-	"flame_cleave": ["aoe", "burst"],
-	# 元素术士
-	"fireball": ["single", "dot"], "ice_lance": ["single", "cc"], "frost_nova": ["aoe", "cc"],
-	"chain_lightning": ["chain", "burst"], "meteor": ["aoe", "burst"], "storm_field": ["aoe", "dot"],
-	"firestorm": ["aoe", "dot"], "ice_wall": ["cc", "defensive"], "tornado": ["aoe", "cc"],
-	"acid_rain": ["aoe", "dot"],
-	# 影行者
-	"shadow_step": ["mobility", "burst"], "fan_of_knives": ["aoe"], "death_mark": ["single", "burst"],
-	"blade_flurry": ["aoe", "burst"], "smoke_bomb": ["cc", "defensive"], "execute": ["single", "burst"],
-	"shadow_clone": ["summon", "aoe"], "lethal_strike": ["single", "burst"], "venom_blades": ["aoe", "dot"],
-	"shadow_nova": ["aoe", "cc"],
-	# 牧师
-	"holy_nova": ["aoe", "support"], "smite": ["single", "burst"], "sanctuary": ["aoe", "support"],
-	"divine_shield": ["defensive", "support"], "blessing": ["support"], "divine_intervention": ["support", "burst"],
-	"purify": ["support", "aoe"], "judgment": ["aoe", "burst"], "holy_fire": ["aoe", "dot"],
-	"hammer_of_light": ["chain", "cc"],
-	# 通用
-	"wind_blade": ["single", "mobility"], "toxic_cloud": ["aoe", "dot"], "life_drain": ["single", "support"],
-	"thunder_strike": ["burst", "chain"], "cyclone": ["cc", "aoe"],
-}
+const Catalog = preload("res://gameplay/abilities/skill_catalog.gd")
 
 const PER_TAG: Dictionary = {
 	"aoe": 0.08, "single": 0.10, "dot": 0.12, "burst": 0.10, "cc": 0.15,
@@ -43,7 +19,7 @@ const DAMAGE_TAGS: Array[String] = ["aoe", "single", "burst", "summon"]
 
 
 static func get_tags(skill_id: String) -> Array:
-	return SKILL_TAGS.get(skill_id, [])
+	return Catalog.DATA.get(skill_id, {}).get("tags", [])
 
 
 static func has_tag(skill_id: String, tag: String) -> bool:

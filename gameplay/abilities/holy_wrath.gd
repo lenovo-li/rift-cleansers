@@ -13,9 +13,6 @@ func _init() -> void:
 	display_name = "圣怒"
 	max_level = 999
 
-func get_tier_thresholds() -> Array[int]:
-	return [1, 3, 5, 8]
-
 func get_cooldown() -> float:
 	return 8.0
 

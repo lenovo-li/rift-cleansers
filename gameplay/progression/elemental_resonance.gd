@@ -2,7 +2,7 @@ class_name ElementalResonance extends RefCounted
 ## 元素共鸣（文档 11）：已学技能中同元素技能数量 → 共鸣等级。
 ## 2 个：小共鸣（该元素伤害 +15%）；3 个：中共鸣（+30% + 特殊效果）；4+：大共鸣（+50% + 强化效果）。
 ## 雷 +15/35/55%，圣光 +12/25/40%。共鸣水晶：已有共鸣的元素提升一档。
-## 技能元素读 Elements.SKILL_ELEMENTS（唯一来源）。
+## 技能元素读 Elements.of（唯一来源）。
 
 const NONE: int = 0
 const MINOR: int = 2

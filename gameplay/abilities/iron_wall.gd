@@ -11,10 +11,6 @@ func _init() -> void:
 	max_level = 999
 
 
-func get_tier_thresholds() -> Array[int]:
-	return [1, 3, 5, 8]
-
-
 func get_cooldown() -> float:
 	return 15.0
 
@@ -23,6 +19,7 @@ func cast(ctx: SkillContext) -> Dictionary:
 	var tier: int = get_tier()
 	var duration: float = 12.0 if tier >= 5 else 8.0
 	var reduction: float = 0.6 if tier >= 8 else (0.5 if tier >= 3 else 0.4)
+	reduction = minf(0.85, reduction * ctx.defense_mult)
 	var reflect: float = 0.8 if tier >= 8 else (0.5 if tier >= 5 else 0.3)
 	var heal_per_reflect: float = 0.02 if tier >= 8 else 0.0
 

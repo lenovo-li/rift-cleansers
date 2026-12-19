@@ -31,6 +31,7 @@ var rng: RandomNumberGenerator = null
 var crits: int = 0
 ## 治疗与护盾倍率（牧师天赋「虔诚」）
 var heal_mult: float = 1.0
+var defense_mult := 1.0
 
 ## 元素（文档 11）：命中时附着 element（强度 intensity）并自动反应；空 = 物理技能。
 ## extra_elements：装备附加的额外元素 [[element, intensity], ...]（双元素核心、三元素水晶）。

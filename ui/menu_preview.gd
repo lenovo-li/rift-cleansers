@@ -11,17 +11,32 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_view.size = Vector2i(480, 560)
 	_view.transparent_bg = true
+	_view.msaa_3d = Viewport.MSAA_4X
 	_view.own_world_3d = true
 	add_child(_view)
 	var camera := Camera3D.new()
 	_view.add_child(camera)
-	camera.position = Vector3(0, 1.65, -4.3)
-	camera.look_at(Vector3(0, 1.0, 0))
-	camera.fov = 36
+	camera.position = Vector3(0, 1.41, -4.52)
+	camera.look_at(Vector3(0, 1.105, 0))
+	camera.fov = 34
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("b2c7ed")
+	env.ambient_light_energy = 0.29
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	camera.environment = env
+	_key(Vector3(-39, 147, 0), Color("ffe1b6"), 1.15)
+	_key(Vector3(-16, -38, 0), Color("ffae56"), 2.35)
+	_key(Vector3(-32, -110, 0), Color("acd9ff"), 0.57)
+
+
+func _key(angles: Vector3, color: Color, energy: float) -> void:
 	var light := DirectionalLight3D.new()
 	_view.add_child(light)
-	light.rotation_degrees = Vector3(-35, 150, 0)
-	light.light_energy = 1.7
+	light.rotation_degrees = angles
+	light.light_color = color
+	light.light_energy = energy
 
 
 func select(id: String) -> void:
@@ -35,19 +50,19 @@ func select(id: String) -> void:
 	_rig = PlayerRig.new()
 	_rig.archetype = id
 	_rig.build(_root, ModelLibrary.rig(CharacterCatalog.get_def(id).model), _materials)
-	_rig.play({"iron_guard": "bash", "shadow_walker": "swing", "cleric": "raise"}.get(id, "cast"), 0.85)
+	print_verbose("[Art.Preview] model=%s parts=%d" % [id, _rig.parts.size()])
 
 
 func _materials(mesh: Mesh) -> Array:
 	var mats := []
 	var team := ModelLibrary.surface_index(mesh, "Team")
 	for i in mesh.get_surface_count():
-		mats.append(ModelLibrary.material(Color(0.24, 0.8, 1.0) if team == i else Color.WHITE, 0.18))
+		mats.append(ModelLibrary.hero_material(Color("20708d"), true) if team == i else ModelLibrary.hero_material())
 	return mats
 
 
 func _process(delta: float) -> void:
 	if _rig:
 		_time += delta
-		_root.rotation.y = 0.38 * sin(_time * 0.57)
+		_root.rotation.y = -0.22 + 0.16 * sin(_time * 0.57)
 		_rig.update(delta, _time * 1.6, 0.0, 0.0, 0.0)

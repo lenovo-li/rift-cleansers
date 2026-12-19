@@ -45,6 +45,14 @@ static func material(tint: Color = Color.WHITE, emission: float = 0.0) -> Standa
 	return _materials[key]
 
 
+static func hero_material(tint := Color.WHITE, fabric := false) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://presentation/shaders/forged.gdshader")
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("fabric", fabric)
+	return mat
+
+
 const ANIM_SHADER: Shader = preload("res://presentation/model_anim.gdshader")
 static var _anim_materials: Dictionary = {}  # [tint, emission, wind] -> ShaderMaterial
 

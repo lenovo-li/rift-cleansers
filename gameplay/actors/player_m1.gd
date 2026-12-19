@@ -103,9 +103,11 @@ var _invulnerable_time: float = 0.0
 var _hurt_flash: float = 0.0
 var _mesh: MeshInstance3D = null
 var _base_color: Color = Color(0.2, 0.6, 1.0)
-## 每个玩家自己的两份材质：身体（顶点色 × 染色）和队伍色部件（槽位颜色 × 染色）。灰盒时只有 _team_mat。
-var _body_mat: StandardMaterial3D = null
-var _team_mat: StandardMaterial3D = null
+## 每个玩家自己的两份材质：身体（顶点色 × 染色）和队伍色部件（槽位颜色 × 染色）。无模型则用 _fallback_mat。
+var _body_mat: ShaderMaterial
+var _fallback_mat: StandardMaterial3D
+var _last_tint := Color.TRANSPARENT
+var _team_mat: ShaderMaterial
 var _has_model: bool = false
 ## 程序化身体动作（纯表现，各端按自己看到的位移计算，不走网络）
 var _mesh_base: Vector3 = Vector3.ZERO
@@ -655,7 +657,8 @@ func die() -> void:
 func refresh_color() -> void:
 	_base_color = SLOT_COLORS[net_slot % SLOT_COLORS.size()]
 	if _has_model:
-		_team_mat.albedo_color = _base_color
+		_team_mat.set_shader_parameter("tint", _base_color)
+		_last_tint = Color.TRANSPARENT
 
 
 ## 被队友救起（多人）：恢复 30% 生命和短暂无敌。
@@ -813,7 +816,7 @@ func get_max_health() -> float:
 
 
 func _update_hurt_flash(delta: float) -> void:
-	if _team_mat == null:
+	if _team_mat == null and _fallback_mat == null:
 		return
 	var tint: Color = Color.WHITE
 	if is_dead:
@@ -823,14 +826,16 @@ func _update_hurt_flash(delta: float) -> void:
 		tint = Color(1, 0.3, 0.3)
 	elif _invulnerable_time > 0.0:
 		tint = Color(0.7, 0.9, 1.0)
+	if tint == _last_tint:
+		return
+	_last_tint = tint
 	if _has_model:
-		_body_mat.albedo_color = tint
-		_team_mat.albedo_color = _base_color * tint
+		_body_mat.set_shader_parameter("tint", tint)
+		_team_mat.set_shader_parameter("tint", _base_color * tint)
 	else:
-		_team_mat.albedo_color = _base_color if tint == Color.WHITE else tint
+		_fallback_mat.albedo_color = _base_color if tint == Color.WHITE else tint
 
 
-## 铁卫低模：身体读顶点色，"Team" 表面用槽位颜色。没有模型时保留灰盒胶囊。
 ## 仅本机显示两段职业色弧和朝向箭头，避开敌方危险区的红色完整圆环。
 func _add_compass(model: String) -> void:
 	var marker := MeshInstance3D.new()
@@ -860,14 +865,14 @@ func _apply_model() -> void:
 	_base_color = SLOT_COLORS[net_slot % SLOT_COLORS.size()]
 	var model: Mesh = ModelLibrary.mesh(CharacterCatalog.get_def(character_id).model)
 	if model == null:
-		_team_mat = (_mesh.get_surface_override_material(0) as StandardMaterial3D).duplicate()
-		_mesh.set_surface_override_material(0, _team_mat)
+		_fallback_mat = (_mesh.get_surface_override_material(0) as StandardMaterial3D).duplicate()
+		_mesh.set_surface_override_material(0, _fallback_mat)
 		return
 	_has_model = true
 	ghost_mesh = model
 	_mesh.position = Vector3.ZERO
-	_body_mat = ModelLibrary.material().duplicate()
-	_team_mat = ModelLibrary.material(_base_color).duplicate()
+	_body_mat = ModelLibrary.hero_material()
+	_team_mat = ModelLibrary.hero_material(_base_color, true)
 	var model_id: String = CharacterCatalog.get_def(character_id).model
 	var parts: Dictionary = ModelLibrary.rig(model_id)
 	if not parts.is_empty():

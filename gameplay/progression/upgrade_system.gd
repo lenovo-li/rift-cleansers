@@ -222,11 +222,12 @@ static func _tier_hint(skill: Skill, next_level: int) -> String:
 
 static func _new_skill_desc(skill_id: String) -> String:
 	var elem: String = Elements.of(skill_id)
-	return "元素 %s" % Elements.display_name(elem) if not elem.is_empty() else "无元素"
+	var summary: String = Skill.Catalog.DATA[skill_id].summary
+	return "%s\n%s" % [summary, Elements.display_name(elem) if not elem.is_empty() else "物理"]
 
 
 static func _swap_desc(old_id: String, new_id: String) -> String:
-	return "继承原技能等级"
+	return "%s\n继承原技能等级" % Skill.Catalog.DATA[new_id].summary
 
 
 ## 按权重不放回地抽 count 个（会从 pool 中移除）。

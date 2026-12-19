@@ -274,3 +274,32 @@ func test_guardian_angel_prevents_death() -> String:
 		return "8 档应回复 100%%，实际 %.0f" % a2.stats.health
 	return ""
 
+
+func test_war_cry_party_range_and_expiry() -> String:
+	var caster := FakeAlly.new(Vector3.ZERO)
+	var nearby := FakeAlly.new(Vector3.RIGHT)
+	var far := FakeAlly.new(Vector3.RIGHT * 100)
+	var down := FakeAlly.new(Vector3.LEFT)
+	down.is_dead = true
+	var ctx := _ctx([], [caster, nearby, far, down])
+	ctx.caster = caster
+	var result := SkillFactory.create("war_cry").cast(ctx)
+	if result.buffed != 2 or far.stats.war_cry_remaining > 0 or down.stats.war_cry_remaining > 0:
+		return "战吼范围或倒地判定错误"
+	for ally in [caster, nearby]:
+		if ally.stats.move_speed_multiplier() <= 1 or ally.stats.war_cry_attack_speed <= 0:
+			return "施法者或附近队友没有获得战吼加成"
+		ally.stats.tick(11)
+		if ally.stats.war_cry_remaining > 0 or ally.stats.war_cry_attack_speed > 0:
+			return "战吼加成未到期"
+	return ""
+
+
+func test_skill_choice_explains_effect() -> String:
+	for id in Skill.Catalog.DATA:
+		var summary: String = Skill.Catalog.DATA[id].summary
+		if summary.is_empty() or not UpgradeSystem._new_skill_desc(id).contains(summary):
+			return "新技能缺少说明 " + id
+		if not UpgradeSystem._swap_desc("charge", id).contains(summary):
+			return "替换卡缺少说明 " + id
+	return ""

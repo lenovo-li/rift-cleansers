@@ -10,6 +10,7 @@ var _warmup: float = 5.0
 var _elapsed: float = 0.0
 var _frame_times: Array[float] = []
 var _physics_times: Array[float] = []
+var _counts: Array[int] = []
 var _scene: Node = null
 var _player: Node = null
 var _done: bool = false
@@ -43,6 +44,7 @@ func _process(delta: float) -> bool:
 	var a: float = _elapsed * 0.5
 	_player.move_override = Vector3(-sin(a), 0, cos(a))
 	if _elapsed > _warmup:
+		_counts.append(get_node_count_in_group("enemies"))
 		_frame_times.append(delta)
 		_physics_times.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 	if _elapsed >= _warmup + _seconds:
@@ -70,7 +72,10 @@ func _finish() -> void:
 	physics_ms /= maxf(1.0, _physics_times.size())
 	_physics_times.sort()
 	var physics_p99: float = _physics_times[int(_physics_times.size() * 0.99)]
-	var ok: bool = avg_fps >= 60.0
+	_counts.sort()
+	var median := _counts[_counts.size() / 2]
+	var ok: bool = avg_fps >= 60.0 and median >= _count * 0.9
+	print("[stress] target=%d min=%d median=%d max=%d stable60=%s" % [_count, _counts[0], median, _counts[-1], low_fps >= 60.0])
 	print("[stress] enemies=%d avg_fps=%.1f 1%%low=%.1f physics_avg=%.2fms physics_p99=%.2fms frames=%d -> %s" % [
 		enemies, avg_fps, low_fps, physics_ms, physics_p99, _frame_times.size(), "PASS" if ok else "FAIL"])
 	paused = false

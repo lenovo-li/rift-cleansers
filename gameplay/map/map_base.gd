@@ -27,7 +27,7 @@ func _ready() -> void:
 	map_id = NetConfig.map_id if MapCatalog.is_valid(NetConfig.map_id) else MapCatalog.DEFAULT_ID
 	def = MapCatalog.get_def(map_id)
 	rng.seed = def.seed
-	_hazard_rng.randomize()
+	GameSession.seed_stream(_hazard_rng, "map_base")
 	_hazard_timer = float(def.hazard.get("first", 60.0))
 	MapLayouts.build(self, def.layout)
 	for piece: String in _placed:

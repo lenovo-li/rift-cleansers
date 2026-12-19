@@ -2,14 +2,15 @@ class_name SpawnDirector extends Node
 ## 生成导演：按文档 05 §2.1 时间线控制敌人数量、种类、精英、Boss 与装备掉落时机。
 ## 只决定「刷什么、何时刷」，实际生成由 EnemySpawner 完成。
 
-signal spawn_requested(enemy_id: String, elite_mod: String)
+signal spawn_requested(enemy_id: String, elite_mods: Array[String])
 signal boss_requested(boss_index: int)  # boss_index: 0-5 对应第几个 Boss
 signal equipment_drop_due(drop_index: int)
 
 ## Boss 时间表：每 3 分钟一个，共 6 个
-const BOSS_TIMES: Array[float] = [180.0, 360.0, 540.0, 720.0, 900.0, 1080.0]  # 3/6/9/12/15/18 分钟
+const Rules = preload("res://core/systems/run_rules.gd")
+const BOSS_TIMES = Rules.TIMES
 const FIRST_ELITE_TIME: float = 300.0  # 5:00
-const EQUIPMENT_DROP_TIMES: Array[float] = [60.0, 180.0, 300.0, 480.0, 660.0, 840.0, 1020.0]  # 扩展到7个装备掉落
+const EQUIPMENT_DROP_TIMES = Rules.DROPS
 const ELITE_MODS: Array[String] = ["teleporter", "vampire", "haste", "armored", "explosive", "regenerating", "frost", "burning", "giant"]
 ## 精英词缀组合（后期15分钟后30%几率）
 const ELITE_MOD_COMBOS: Dictionary = {
@@ -33,7 +34,9 @@ const ALIVE_CAP_CURVE: Array = [
 	[1080.0, 1000], # 18分钟（Boss前）1000只
 	[1200.0, 500],  # Boss战降低普通怪，专注Boss
 ]
-const BOSS_PHASE_CAP: int = 500  # Boss战期间的普通怪上限
+const BOSS_PHASE_CAP = Rules.BOSS_CAP
+var boss_alive_provider: Callable
+var recovery_until := 0.0
 
 @export var spawn_interval: float = 1.0
 ## 压力测试用：>0 时忽略时间线，直接把存活数维持在该值。
@@ -58,7 +61,7 @@ func initialize(session: GameSession, rng_seed: int = -1) -> void:
 	if rng_seed >= 0:
 		_rng.seed = rng_seed
 	else:
-		_rng.randomize()
+		GameSession.seed_stream(_rng, "waves")
 
 
 func _process(delta: float) -> void:
@@ -70,6 +73,7 @@ func _process(delta: float) -> void:
 		_next_drop += 1
 	# 检查每个 Boss 时间点
 	while boss_count < BOSS_TIMES.size() and t >= BOSS_TIMES[boss_count] and stress_cap <= 0:
+		print("[Spawn.Wave] index=%d time=%.1f alive=%d" % [boss_count, t, alive_count])
 		boss_requested.emit(boss_count)
 		boss_count += 1
 	_spawn_timer -= delta
@@ -79,7 +83,12 @@ func _process(delta: float) -> void:
 
 
 func _spawn_wave(t: float) -> void:
-	var cap: int = stress_cap if stress_cap > 0 else int(get_alive_cap(t, boss_count > 0) * _player_scale())
+	var fighting := boss_alive_provider.is_valid() and bool(boss_alive_provider.call())
+	if stress_cap <= 0 and not fighting and t < recovery_until:
+		return
+	if stress_cap <= 0 and fighting and boss_count > 0 and t - BOSS_TIMES[boss_count - 1] < Rules.BOSS_ARRIVAL_GRACE:
+		return
+	var cap: int = stress_cap if stress_cap > 0 else int(get_alive_cap(t, fighting) * _player_scale())
 	var missing: int = cap - alive_count
 	if missing <= 0:
 		return
@@ -137,10 +146,10 @@ func on_enemy_died() -> void:
 	alive_count = maxi(0, alive_count - 1)
 
 
-## 当前时间的存活上限（Boss 阶段固定为 BOSS_PHASE_CAP）。
+## 按单人曲线封顶，再应用队伍倍率。
 static func get_alive_cap(t: float, boss_phase: bool = false) -> int:
 	if boss_phase:
-		return BOSS_PHASE_CAP
+		return mini(BOSS_PHASE_CAP, roundi(get_alive_cap(t) * Rules.BOSS_DENSITY))
 	for i in range(1, ALIVE_CAP_CURVE.size()):
 		var t1: float = ALIVE_CAP_CURVE[i][0]
 		if t <= t1:
@@ -168,7 +177,9 @@ func _pick_elite_mods(t: float) -> Array[String]:
 		# 双词缀
 		var combo_keys: Array = ELITE_MOD_COMBOS.keys()
 		var combo_key: String = combo_keys[_rng.randi() % combo_keys.size()]
-		return ELITE_MOD_COMBOS[combo_key]
+		var mods: Array[String] = []
+		mods.assign(ELITE_MOD_COMBOS[combo_key])
+		return mods
 	else:
 		# 单词缀
 		return [ELITE_MODS[_rng.randi() % ELITE_MODS.size()]]

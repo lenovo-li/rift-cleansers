@@ -1,7 +1,7 @@
 class_name EnemyAnimator extends RefCounted
 ## 敌人 / Boss 的顶点动画驱动：每帧把跑动相位、移动强度、攻击进度、受击、闪白写进网格的实例参数，
 ## 由 model_anim.gdshader 摆动四肢（模型必须是 build_models.py 带动作分区导出的 glb）。
-## 主机的 Enemy 和客户端的 EnemyViewPool 共用，客户端按位置变化推算速度，没有攻击动作。
+## 客户端按位置推算速度，按快照动作相位校准攻击，包括中途加入。
 
 enum Kind { SWING, CAST, WINDUP, SLAM }
 
@@ -43,6 +43,18 @@ func attack(kind: int = Kind.SWING, duration: float = -1.0) -> void:
 func hit() -> void:
 	_hurt = 1.0
 	_flash = 1.0
+
+
+func sync_motion(code: int) -> void:
+	var remaining := code >> 2
+	var kind := code & 3
+	hold_flash(remaining > 0 and kind == Kind.WINDUP)
+	if remaining == 0:
+		_atk_t = -1.0
+		return
+	_kind = kind
+	_atk_len = 0.6 if kind == Kind.WINDUP else ATTACK_TIME
+	_atk_t = _atk_len * (1.0 - remaining / 15.0)
 
 
 ## 持续闪白（小鬼蓄力），false 时恢复按受击衰减。

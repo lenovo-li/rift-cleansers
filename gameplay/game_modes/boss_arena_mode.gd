@@ -50,7 +50,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func initialize(session: GameSession, enemy_spawner: Node3D) -> void:
 	game_session = session
 	spawner = enemy_spawner
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "boss_arena_mode")
 	
 	# 连接spawner的信号
 	if spawner.has_signal("boss_spawned"):

@@ -47,5 +47,5 @@ func cast(ctx: SkillContext) -> Dictionary:
 			var dealt: float = ctx.hit(t, damage)
 			total += dealt + ctx.push(t, d * KNOCKBACK, dealt)
 			if tier >= 3 and t.is_alive and t.has_method("apply_slow"):
-				t.apply_slow(0.4, 2.0)
+				ctx.slow(t, 0.4, 2.0)
 	return {"hits": hit_set.size(), "damage": total, "tier": tier, "ends": ends}

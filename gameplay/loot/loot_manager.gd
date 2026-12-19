@@ -11,7 +11,7 @@ var _session: GameSession = null
 
 
 func _ready() -> void:
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "loot_manager")
 	await get_tree().process_frame
 	_session = get_tree().root.find_child("GameSession", true, false) as GameSession
 	var director: SpawnDirector = get_tree().root.find_child("SpawnDirector", true, false) as SpawnDirector

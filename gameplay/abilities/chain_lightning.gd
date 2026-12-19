@@ -27,6 +27,7 @@ func get_cooldown() -> float:
 func cast(ctx: SkillContext) -> Dictionary:
 	var tier: int = get_tier()
 	var jumps: int = 8 if tier >= 5 else (6 if tier >= 3 else 4)
+	jumps += ctx.chain_bonus
 	var damage: float = BASE_DAMAGE * (1.5 if tier >= 8 else 1.0)
 	var decay: float = 1.0 if tier >= 5 else 0.9
 	var first: Array = ctx.nearest_targets(RANGE, 1)

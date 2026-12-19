@@ -23,6 +23,12 @@ static func enabled() -> bool:
 	return DisplayServer.get_name() != "headless"
 
 
+static func release() -> void:
+	_materials.clear()
+	_noise = null
+	_quad = null
+
+
 static func mesh(part: String) -> Mesh:
 	return ModelLibrary.mesh(KIT, part)
 

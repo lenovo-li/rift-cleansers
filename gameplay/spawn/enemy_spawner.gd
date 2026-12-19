@@ -30,12 +30,29 @@ const DEFS: Dictionary = {
 	"spore_shambler": preload("res://content/enemies/spore_shambler.tres"),
 }
 const ARENA_HALF: float = 95.0
-const SEPARATION_CELL: float = 1.5
+var grid := preload("res://gameplay/spawn/enemy_grid.gd").new()
 
 @export var initial_count: int = 10
 @export var spawn_radius: float = 20.0
 
 var kills: int = 0
+var total_damage := 0.0
+var max_damage := 0.0
+
+
+func record_damage(amount: float) -> void:
+	total_damage += amount
+	max_damage = maxf(max_damage, amount)
+
+
+func summary() -> Dictionary:
+	var recovered := 0.0
+	var received := 0.0
+	for p in PlayerQuery.all(get_tree()):
+		recovered += p.stats.recovered
+		received += p.stats.damage_received
+	return {"damage": int(total_damage), "peak": int(max_damage), "recovered": int(recovered),
+		"received": int(received), "bosses": boss_defeats}
 ## 测试用：固定 Boss 词缀（"none" = 无词缀），空 = 随机
 var forced_boss_affix: String = ""
 var bosses: Array[Boss] = []  # 当前存活的所有 Boss
@@ -49,6 +66,7 @@ var _session: GameSession = null
 
 
 func _ready() -> void:
+	process_physics_priority = -10
 	if NetConfig.is_client():
 		set_physics_process(false)
 		return  # 客户端不生成敌人，敌人来自主机快照
@@ -56,12 +74,8 @@ func _ready() -> void:
 	_director = get_tree().root.find_child("SpawnDirector", true, false) as SpawnDirector
 	_session = get_tree().root.find_child("GameSession", true, false) as GameSession
 	if _director:
-		_director.spawn_requested.connect(func(id: String, mods: Variant) -> void:
-			if mods is Array:
-				spawn_enemy(id, mods)
-			else:
-				spawn_enemy(id, [str(mods)] if not str(mods).is_empty() else [])
-		)
+		_director.spawn_requested.connect(spawn_enemy)
+		_director.boss_alive_provider = has_boss
 		_director.boss_requested.connect(spawn_boss)
 	if not BossArenaConfig.is_arena_mode:  # 竞技场的小怪全部由 BossArenaMode 计数生成
 		spawn_enemies(initial_count)
@@ -94,15 +108,11 @@ func spawn_enemy(enemy_id: String, elite_mods: Array, center: Variant = null, ra
 
 ## 根据 Boss 序号选择变体：6 个不同的 Boss，难度递增
 func _pick_boss_variant(boss_index: int) -> String:
-	var variants: Array[String] = [
-		"corrupted_knight",  # Boss 1: 3分钟
-		"frost_lich",        # Boss 2: 6分钟
-		"sand_colossus",     # Boss 3: 9分钟
-		"rotwood_treant",    # Boss 4: 12分钟
-		"ember_tyrant",      # Boss 5: 15分钟
-		"void_reaper"        # Boss 6: 18分钟（终极Boss）
-	]
-	return variants[clampi(boss_index, 0, variants.size() - 1)]
+	return SpawnDirector.Rules.boss_id(boss_index, NetConfig.map_id)
+
+
+func has_boss() -> bool:
+	return not bosses.is_empty()
 
 
 func spawn_boss(boss_index: int) -> Boss:
@@ -150,6 +160,7 @@ func spawn_boss_arena(boss_index: int, boss_id: String = "") -> Boss:
 
 func _add(enemy: Enemy, center: Variant, radius: float) -> void:
 	enemy.entity_id = _next_id
+	enemy.damage_report = record_damage
 	_next_id += 1
 	enemy.died.connect(_on_enemy_died)
 	add_child(enemy)
@@ -194,6 +205,11 @@ func _on_enemy_died(enemy: Enemy) -> void:
 	if enemy is Boss:
 		bosses.erase(enemy)
 		boss_defeats += 1
+		if not BossArenaConfig.is_arena_mode and bosses.is_empty() and _director and _session and boss_defeats < SpawnDirector.BOSS_TIMES.size():
+			_director.recovery_until = _session.get_game_time() + SpawnDirector.Rules.RECOVERY_SECONDS
+			for p in PlayerQuery.alive(get_tree()):
+				p.heal(p.stats.max_health * 0.1)
+			print("[Spawn.Recovery] wave=%d until=%.1f" % [boss_defeats, _director.recovery_until])
 		# 6 个 Boss 全部击败才算胜利
 		boss_defeated.emit(enemy.get_display_name(), boss_defeats >= SpawnDirector.BOSS_TIMES.size())
 	elif _director:
@@ -201,66 +217,14 @@ func _on_enemy_died(enemy: Enemy) -> void:
 	enemy_killed.emit(enemy)
 
 
-## 敌人分离：均匀网格分桶，只比较相邻 3×3 格内的敌人，把推开方向写入 enemy.separation。
-## 父节点先于子节点处理，所以敌人本帧移动时用的是这里刚算好的值。
 func _physics_process(_delta: float) -> void:
-	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
-	var n: int = enemies.size()
-	var xs: PackedFloat32Array = PackedFloat32Array()
-	var zs: PackedFloat32Array = PackedFloat32Array()
-	var rs: PackedFloat32Array = PackedFloat32Array()
-	xs.resize(n)
-	zs.resize(n)
-	rs.resize(n)
-	var cells: Dictionary = {}
-	for i in n:
-		var e: Enemy = enemies[i] as Enemy
-		var p: Vector3 = e.global_position
-		xs[i] = p.x
-		zs[i] = p.z
-		rs[i] = 0.4 * e.def.body_scale if e.def else 0.4
-		var key: Vector2i = Vector2i(floori(p.x / SEPARATION_CELL), floori(p.z / SEPARATION_CELL))
-		if cells.has(key):
-			cells[key].append(i)
-		else:
-			cells[key] = [i]
-	for i in n:
-		var e: Enemy = enemies[i] as Enemy
-		if e is Boss:
-			continue
-		var cx: int = floori(xs[i] / SEPARATION_CELL)
-		var cz: int = floori(zs[i] / SEPARATION_CELL)
-		var push_x: float = 0.0
-		var push_z: float = 0.0
-		for gx in range(cx - 1, cx + 2):
-			for gz in range(cz - 1, cz + 2):
-				var bucket: Variant = cells.get(Vector2i(gx, gz))
-				if bucket == null:
-					continue
-				for j: int in bucket:
-					if j == i:
-						continue
-					var dx: float = xs[i] - xs[j]
-					var dz: float = zs[i] - zs[j]
-					var min_d: float = rs[i] + rs[j]
-					var d2: float = dx * dx + dz * dz
-					if d2 >= min_d * min_d:
-						continue
-					if d2 < 0.0001:
-						dx = randf() - 0.5
-						dz = randf() - 0.5
-						d2 = dx * dx + dz * dz
-					var d: float = sqrt(d2)
-					var k: float = (min_d - d) / (min_d * d)
-					push_x += dx * k
-					push_z += dz * k
-		e.separation = Vector3(push_x, 0.0, push_z)
+	grid.rebuild(get_tree().get_nodes_in_group("enemies"))
 
 
 func get_enemy_count() -> int:
 	if NetConfig.is_client():
 		return net_enemy_count
-	return get_tree().get_nodes_in_group("enemies").size()
+	return get_tree().get_node_count_in_group("enemies")
 
 
 ## Boss 信息 {name, phase, hp, max_hp, index}；没有 Boss 时为空字典。返回最新的 Boss。
@@ -279,6 +243,7 @@ func get_boss_info() -> Dictionary:
 		"hp": latest.current_health,
 		"max_hp": latest.max_health,
 		"index": latest.boss_index,
+		"entity": latest.entity_id,
 		"alive": bosses.size(),
 		"pos": latest.global_position,
 	}

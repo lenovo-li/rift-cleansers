@@ -39,6 +39,7 @@ var elite_mod: String = ""
 ## 全部词缀（15 分钟后的精英可能有两个）
 var elite_mods: Array[String] = []
 var entity_id: int = -1
+var damage_report: Callable
 var max_health: float = 60.0
 var current_health: float = 60.0
 var exp_reward: float = 2.0
@@ -159,9 +160,23 @@ func move_speed() -> float:
 	return def.move_speed * status.speed_multiplier() * mult
 
 
+var _motion_left := 0.0
+var _motion_len := 1.0
+var _motion_kind := 0
+var _anim_delta := 0.0
+var _deferred_move := 0.0
+
+
+func motion_flags() -> int:
+	if _motion_left <= 0:
+		return 0
+	return (_motion_kind << 2) | (clampi(ceili(15.0 * _motion_left / _motion_len), 1, 15) << 4)
+
+
 func _physics_process(delta: float) -> void:
 	if not is_alive:
 		return
+	# 远处普通追逐者错帧移动。特殊行为、受击位移和控制效果仍按物理帧处理。
 	var burn: float = status.tick(delta)
 	if burn > 0.0:
 		_number_kind = DamageNumbers.Kind.BURN
@@ -169,6 +184,19 @@ func _physics_process(delta: float) -> void:
 		_number_kind = -1
 		if not is_alive:
 			return
+	var elapsed := delta + _deferred_move
+	if def.behavior == EnemyDef.Behavior.CHASE and not self is Boss and elite_mod.is_empty() \
+			and is_instance_valid(target_player) and knockback_velocity.length_squared() <= 0.04 \
+			and _magnet_time <= 0.0 and _motion_left <= 0.0 and not status.is_frozen():
+		var d2 := global_position.distance_squared_to(target_player.global_position)
+		var stride := 4 if d2 > 400.0 else (2 if d2 > 64.0 else 1)
+		if stride > 1 and (Engine.get_physics_frames() + entity_id) % stride != 0:
+			_deferred_move = elapsed
+			return
+	_deferred_move = 0.0
+	var step_ratio := maxf(1.0, elapsed / maxf(delta, 0.0001))
+	delta = elapsed
+	_motion_left = maxf(0, _motion_left - delta)
 	_update_flash(delta)
 	_update_elite(delta)
 	_update_target(delta)
@@ -197,10 +225,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		knockback_velocity = Vector3.ZERO
 		velocity = desired
+	# move_and_slide 内部使用引擎固定步长，补齐跳过的帧后还原世界速度。
+	velocity *= step_ratio
 	move_and_slide()
+	velocity /= step_ratio
 	global_position.y = 0.0
 	if anim != null:
-		anim.update(delta, velocity)
+		_anim_delta += delta
+		var interval := 0.0 if dist < 10.0 or _motion_left > 0 or is_elite() or self is Boss else (0.033 if dist < 25.0 else 0.066)
+		if _anim_delta >= interval:
+			anim.update(_anim_delta, velocity)
+			_anim_delta = 0.0
 	if desired.length_squared() > 0.01:
 		rotation.y = atan2(-desired.x, -desired.z)
 
@@ -247,8 +282,7 @@ func _dasher(delta: float, dir: Vector3, dist: float, speed: float) -> Vector3:
 				_dash_timer = 0.6
 				_dash_dir = dir
 				_set_windup_flash(true)
-				if anim != null:
-					anim.attack(EnemyAnimator.Kind.WINDUP, 0.6)
+				play_attack(EnemyAnimator.Kind.WINDUP, 0.6)
 				return Vector3.ZERO
 			special_timer -= delta
 			return dir * speed
@@ -349,6 +383,8 @@ func take_damage(amount: float) -> void:
 	if has_mod("armored"):
 		amount *= 0.6
 	amount *= status.damage_taken_multiplier()  # 死亡标记、感电、腐蚀
+	if damage_report.is_valid():
+		damage_report.call(minf(current_health, amount))
 	current_health -= amount
 	SfxManager.play_hit(effects_parent)
 	DamageNumbers.spawn(effects_parent, global_position, amount, _number_kind)
@@ -458,6 +494,9 @@ func _update_flash(delta: float) -> void:
 
 ## 攻击动作（没有动画模型时忽略）。
 func play_attack(kind: int, duration: float = -1.0) -> void:
+	_motion_kind = kind
+	_motion_len = duration if duration > 0 else EnemyAnimator.ATTACK_TIME
+	_motion_left = _motion_len
 	if anim != null:
 		anim.attack(kind, duration)
 

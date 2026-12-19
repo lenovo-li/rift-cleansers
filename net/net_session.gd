@@ -8,14 +8,14 @@ class_name NetSession extends Node
 signal toast_received(text: String)
 signal upgrade_choices_received(choices: Array, remaining: int, can_refresh_count: int)
 signal game_over_received(reason: String, victory: bool)
+var final_summary := {}
 signal arena_stats_received(stats: Dictionary)
 
 enum Action { SKILL, DODGE, UPGRADE, AUTO_CAST, REFRESH_UPGRADE }
 
 const PlayerScene: PackedScene = preload("res://gameplay/actors/player_m1.tscn")
-const ProjectileScript: GDScript = preload("res://gameplay/actors/enemy_projectile.gd")
-const HazardScript: GDScript = preload("res://gameplay/actors/hazard_zone.gd")
-const BlastScript: GDScript = preload("res://gameplay/actors/delayed_blast.gd")
+const Snapshot = preload("res://net/snapshot_writer.gd")
+const EffectReplay = preload("res://net/effect_replay.gd")
 const PickupScript: GDScript = preload("res://gameplay/loot/pickup.gd")
 const PerPeerBudget: GDScript = preload("res://net/per_peer_budget.gd")
 const PLAYER_INTERVAL: float = 0.05
@@ -92,7 +92,7 @@ func setup(p_scene: Node3D, p_local: CharacterBody3D, p_session: GameSession, p_
 	local_player = p_local
 	session = p_session
 	spawner = p_spawner
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "net_session")
 	var mp: MultiplayerAPI = multiplayer
 	var existing: MultiplayerPeer = mp.multiplayer_peer
 	# 默认的 OfflineMultiplayerPeer 也报告「已连接」，所以要看类型
@@ -592,7 +592,7 @@ func broadcast_toast(text: String) -> void:
 func broadcast_game_over(reason: String, victory: bool) -> void:
 	if is_host():
 		_flush_fx_now()
-		_send(0, &"rpc_game_over", [reason, victory])
+		_send(0, &"rpc_game_over", [reason, victory, spawner.summary()])
 
 
 func broadcast_restart() -> void:
@@ -608,49 +608,12 @@ func _flush_fx_now() -> void:
 
 # ---------- 主机：状态打包 ----------
 
-## [slot, 名字, 位置, 朝向角, 生命, 最大生命, 护盾, 怒气, 倒地, 救援进度, 托管, 已确认输入序号,
-##  闪避冷却, 光环剩余, 技能等级[6], 技能冷却[6], 角色 id]
 func _players_state() -> Array:
-	var out: Array = []
-	for slot: int in players_by_slot:
-		var p: CharacterBody3D = players_by_slot[slot]
-		var levels: PackedByteArray = PackedByteArray()
-		var cds: PackedFloat32Array = PackedFloat32Array()
-		for id: String in p.ability_system.pool():
-			levels.append(p.ability_system.get_level(id))
-			cds.append(p.ability_system.get_cooldown_remaining(id))
-		out.append([slot, p.display_name, p.global_position, p.rotation.y, p.stats.health, p.stats.max_health,
-			p.stats.shield, p.stats.rage, p.is_dead, p.revive_progress, p.ai_controlled, p.net_input_seq,
-			p.dodge_cooldown_remaining, p.stats.aura_remaining, levels, cds, p.character_id,
-			p.stats.bonus_move_speed, p.stats.bonus_attack_speed, p.stats.bonus_crit, p.stats.equipment_power,
-			p.speed_mult()])
-	return out
+	return Snapshot.players(players_by_slot)
 
 
-## [时间, 等级, 经验, 进行中, 击杀, 敌人数, Boss信息, {slot: [装备{id: 品质}, 被动, 强化{id: 等级}]}, 掉落物, 竞技场状态]
 func _world_state() -> Array:
-	var loadouts: Dictionary = {}
-	for slot: int in players_by_slot:
-		var p: CharacterBody3D = players_by_slot[slot]
-		loadouts[slot] = [p.stats.equipment, p.stats.passives.keys(), p.stats.equipment_enhance]
-
-	# Boss竞技场状态（如果启用）
-	var arena_stats: Dictionary = {}
-	var arena_controller: Node = scene.get_node_or_null("BossArena")
-	if arena_controller != null:
-		var arena_mode: Node = arena_controller.get("arena_mode")
-		if arena_mode != null:
-			arena_stats = arena_mode.get_stats()
-
-	return [session.get_game_time(), session.get_player_level(), session.get_player_exp(), session.is_running,
-		spawner.kills, spawner.get_enemy_count(), spawner.get_boss_info(), loadouts, _pickups_state(), arena_stats]
-
-
-func _pickups_state() -> Array:
-	var out: Array = []
-	for n: Node in get_tree().get_nodes_in_group("pickups"):
-		out.append([n.get_instance_id(), n.kind, n.item_id, n.global_position, n.item_quality])
-	return out
+	return Snapshot.world(players_by_slot, scene, session, spawner)
 
 
 func _full_state(p: CharacterBody3D) -> Dictionary:
@@ -731,7 +694,8 @@ func rpc_upgrade_choices(choices: Array, remaining: int, can_refresh_count: int)
 
 
 @rpc("authority", "call_remote", "reliable")
-func rpc_game_over(reason: String, victory: bool) -> void:
+func rpc_game_over(reason: String, victory: bool, summary: Dictionary = {}) -> void:
+	final_summary = summary
 	session.end_game(reason, victory)
 	game_over_received.emit(reason, victory)
 
@@ -885,83 +849,7 @@ func _apply_arena_stats(stats: Dictionary) -> void:
 
 ## 回放主机录下的特效/音效/生成事件（只显示，不结算）。
 func _replay_fx(ev: Array) -> void:
-	match ev[0]:
-		"cone":
-			SkillVfx.shield_bash(scene, ev[1], ev[2], ev[3], ev[4])
-		"shock":
-			SkillVfx.shockwave(scene, ev[1], ev[2], ev[3], ev[4])
-		"burst":
-			ParticleFx.burst(scene, ev[1], ev[2], ev[3], ev[4])
-		"arc":
-			SkillVfx.arc(scene, ev[1], ev[2], ev[3])
-		"shake":
-			if int(ev[2]) == my_slot or int(ev[2]) < 0:
-				SkillVfx.shake_local(get_tree(), ev[1])
-		"whirl":
-			var caster: Node3D = players_by_slot.get(int(ev[1]))
-			if caster != null:
-				SkillVfx.whirlwind(scene, caster, ev[2], ev[3], ev[4], ev[5] if ev.size() > 5 else "whirl",
-						ev[6] if ev.size() > 6 else 1)
-		"zone":
-			SkillVfx.ground_zone(scene, ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] if ev.size() > 6 else "")
-		"missile":
-			SkillVfx.missile(scene, ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] if ev.size() > 6 else 1)
-		"crack":
-			SkillVfx.crack_decal(scene, ev[1], ev[2], ev[3], ev[4])
-		"meteor":
-			SkillVfx.meteor_fall(scene, ev[1], ev[2], ev[3], ev[4] if ev.size() > 4 else 1)
-		"buff":
-			SkillVfx.buff(scene, ev[1], ev[2], ev[3], ev[4], ev[5] if ev.size() > 5 else 1)
-		"ghost":
-			SkillVfx.afterimage(scene, ev[1], ev[2], ev[3], ev[4], ev[5])
-		"xslash":
-			SkillVfx.execute_slash(scene, ev[1], ev[2], ev[3], ev[4])
-		"frost":
-			SkillVfx.frost_burst(scene, ev[1], ev[2])
-		"spikes":
-			SkillVfx.spike_ring(scene, ev[1], ev[2], ev[3], ev[4])
-		"pose":
-			SkillVfx.pose(scene, ev[1], ev[2], ev[3])
-		"rune":
-			SkillVfx.rune(scene, ev[1], ev[2], ev[3], ev[4], ev[5], ev[6])
-		"spulse":
-			SkillVfx.shield_pulse(scene, ev[1], ev[2], ev[3], ev[4])
-		"ring":
-			SkillVfx.pulse_ring(scene, ev[1], ev[2], ev[3], ev[4])
-		"trail":
-			SkillVfx.dash_trail(scene, ev[1], ev[2], ev[3], ev[4])
-		"pillar":
-			SkillVfx.pillar(scene, ev[1], ev[2], ev[3], ev[4])
-		"sfx":
-			SfxManager.play(scene, ev[1])
-		"ufx":
-			UniqueFx.replay(scene, ev[1], ev[2], ev[3], ev[4], ev[5])
-		"dead":
-			if enemy_views != null:
-				enemy_views.remove(int(ev[1]), true)
-		"proj":
-			var pr: Node3D = ProjectileScript.new()
-			pr.setup(null, ev[2], 0.0, ev[3] if ev.size() > 3 else Color(0.4, 1.0, 0.3))
-			pr.visual_only = true
-			scene.add_child(pr)
-			pr.global_position = ev[1]
-		"hazard":
-			var hz: Node3D = HazardScript.new()
-			hz.setup(ev[2], 0.0, ev[3], ev[4] if ev.size() > 4 else Color(0.6, 0.65, 0.1, 0.35))
-			hz.visual_only = true
-			scene.add_child(hz)
-			hz.global_position = ev[1]
-		"blast":
-			var bl: Node3D = BlastScript.new()
-			bl.setup(ev[2], 0.0, ev[3], "")
-			if ev.size() > 4:
-				bl.color = ev[4]
-			bl.visual_only = true
-			scene.add_child(bl)
-			bl.global_position = ev[1]
-		"telegraph":
-			if enemy_views != null:
-				enemy_views.show_telegraph(ev[1], ev[2], ev[3], ev[4])
+	EffectReplay.play(ev, scene, my_slot, players_by_slot, enemy_views)
 
 
 ## F3 调试面板文字。

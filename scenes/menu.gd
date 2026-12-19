@@ -11,6 +11,9 @@ var _addr_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
 var _single_btn: Button
+var _backdrop := ShaderMaterial.new()
+var _preview: SubViewportContainer
+var _guide: Label
 
 
 func _ready() -> void:
@@ -21,11 +24,25 @@ func _ready() -> void:
 		_start.call_deferred()
 		return
 	NetConfig.reset()
+	preload("res://presentation/music_manager.gd").cue(self, "res://assets/audio/music/menu.ogg", true, -14.0)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg: ColorRect = ColorRect.new()
 	bg.color = Color(0.08, 0.09, 0.12)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.shader = preload("res://presentation/shaders/menu_rift.gdshader")
+	bg.material = _backdrop
 	add_child(bg)
+	_preview = preload("res://ui/menu_preview.gd").new()
+	add_child(_preview)
+	_preview.size = Vector2(480, 560)
+	_guide = Label.new()
+	add_child(_guide)
+	_guide.size = Vector2(410, 460)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide.add_theme_font_size_override("font_size", 21)
+	_guide.add_theme_color_override("font_color", Color("d2dfed"))
+	resized.connect(_layout_sides)
+	_layout_sides()
 	var box: VBoxContainer = VBoxContainer.new()
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
@@ -161,6 +178,13 @@ func _read_common() -> void:
 		NetConfig.reconnect_token = NetConfig.generate_token()
 
 
+func _layout_sides() -> void:
+	_preview.position = size * Vector2(0.157, 0.48) - _preview.size / 2.0
+	_guide.position = size * Vector2(0.84, 0.5) - _guide.size / 2.0
+	_preview.visible = size.x >= 1600
+	_guide.visible = size.x >= 1600
+
+
 func _on_char_select(id: String) -> void:
 	NetConfig.character_id = id
 	_update_char_buttons()
@@ -173,6 +197,14 @@ func _on_map_select(id: String) -> void:
 
 ## 已选的角色/地图按钮置灰，下方显示两者说明。
 func _update_char_buttons() -> void:
+	var map := MapCatalog.get_def(NetConfig.map_id)
+	_backdrop.set_shader_parameter("accent", map.env.ambient)
+	_preview.select(NetConfig.character_id)
+	var paths := PackedStringArray()
+	for path: Array in UpgradeSystem.Builds.PATHS:
+		if path[1] in CharacterCatalog.get_def(NetConfig.character_id).skills:
+			paths.append("%s  ·  %s + %s" % [path[0], SkillFactory.display_name(path[1]), SkillFactory.display_name(path[2])])
+	_guide.text = "行动简报   /   %s\n\n每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。\n\n移动  WASD    闪避  Shift\n自动施法  T    升级  1–9 / 0\n\n推荐搭配\n\n%s" % [map.name, "\n\n".join(paths)]
 	for i in _char_buttons.size():
 		_char_buttons[i].disabled = (CharacterCatalog.ids()[i] == NetConfig.character_id)
 	for i in _map_buttons.size():
@@ -265,8 +297,9 @@ func _show_leaderboard() -> void:
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 22)
 	label.text = leaderboard_text()
+	label.add_theme_font_size_override("font_size", 16 if label.text.count("\n") > 25 else 22)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(label)
 	overlay.pressed.connect(overlay.queue_free)
 	add_child(overlay)
@@ -275,14 +308,19 @@ func _show_leaderboard() -> void:
 static func leaderboard_text() -> String:
 	var d: Dictionary = SaveData.data()
 	var lines: PackedStringArray = ["本地排行榜", ""]
-	var board: Array = SaveData.leaderboard()
-	if board.is_empty():
+	var sections := {"leaderboard": "生存挑战", "arena_board": "首领竞技场", "legacy_board": "旧版记录"}
+	for key: String in sections:
+		var board: Array = d[key]
+		if board.is_empty():
+			continue
+		lines.append(sections[key])
+		for i in board.size():
+			var e: Dictionary = board[i]
+			lines.append("%2d. %6d 分  %s  %s  %s  %d:%02d  Lv%d  击杀 %d  %s" % [i + 1, e.score,
+				CharacterCatalog.get_def(e.char).name, MapCatalog.get_def(e.map).name, "胜" if e.victory else "负",
+				int(e.time) / 60, int(e.time) % 60, e.level, e.kills, e.date])
+	if lines.size() == 2:
 		lines.append("还没有记录，去打一局吧")
-	for i in board.size():
-		var e: Dictionary = board[i]
-		lines.append("%2d. %6d 分  %s  %s  %s  %d:%02d  Lv%d  击杀 %d  %s" % [i + 1, e.score,
-			CharacterCatalog.get_def(e.char).name, MapCatalog.get_def(e.map).name, "胜" if e.victory else "负",
-			int(e.time) / 60, int(e.time) % 60, e.level, e.kills, e.date])
 	lines.append("")
 	lines.append("总局数 %d   胜利 %d   累计击杀 %d   天赋碎片 %d" % [d.runs, d.wins, d.total_kills, d.shards])
 	lines.append("")

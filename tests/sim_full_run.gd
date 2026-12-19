@@ -13,6 +13,7 @@ var _spawner: Node = null
 var _next_report: float = 30.0
 var _done: bool = false
 var _max_enemies: int = 0
+var _checkpoint := 0.0
 var _elites_seen: Dictionary = {}
 
 
@@ -21,7 +22,10 @@ func _init() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			sim_seed = int(arg.get_slice("=", 1))
+		if arg.begins_with("--checkpoint="):
+			_checkpoint = float(arg.get_slice("=", 1))
 	seed(sim_seed)
+	GameSession.simulation_seed = sim_seed
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--map="):
 			NetConfig.map_id = arg.get_slice("=", 1)
@@ -57,6 +61,10 @@ func _process(_delta: float) -> bool:
 	if t >= _next_report:
 		_report(t, enemies.size())
 		_next_report += 30.0
+	if _checkpoint > 0 and t >= _checkpoint:
+		print("[full] CHECKPOINT time=%.0f level=%d kills=%d bosses=%d max_enemies=%d" % [t, _session.get_player_level(), _spawner.kills, _spawner.boss_defeats, _max_enemies])
+		_done = true
+		quit(0)
 	if t >= MAX_SECONDS:
 		print("[full] FAIL: 超过 %.0f 秒仍未结束" % MAX_SECONDS)
 		_done = true

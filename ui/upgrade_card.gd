@@ -108,6 +108,9 @@ func set_choice(choice: Dictionary, index: int) -> void:
 		title = title.trim_prefix(prefix)
 	_title.text = title
 	_desc.text = desc
+	if not str(choice.get("path_hint", "")).is_empty():
+		_desc.text += "\n◆ " + str(choice.path_hint)
+	tooltip_text = title + "\n" + _desc.text
 	_icon_text.text = "+" if type == "heal" else _glyph(choice)
 	_icon_style.bg_color = color.darkened(0.55)
 	_icon_style.border_color = color

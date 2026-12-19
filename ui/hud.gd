@@ -22,6 +22,9 @@ var spawner: Node = null
 var net: NetSession = null
 
 var _hp_bar: ProgressBar
+var _shield_bar: ProgressBar
+var _status_timer := 0.0
+var _auto_status := ""
 var _shield_label: Label
 var _rage_bar: ProgressBar
 var _exp_bar: ProgressBar
@@ -37,6 +40,7 @@ var _boss_indicator: Control  # Boss 屏幕外箭头指示器
 var _boss_indicator_arrow: Polygon2D
 var _boss_position: Vector3 = Vector3.ZERO  # 当前 Boss 的位置
 var _boss_indicator_time: float = 0.0  # 箭头显示时长（Boss 出现后 10 秒内显示）
+var _boss_entity := -1
 const BOSS_INDICATOR_DURATION: float = 10.0
 var _toast: Label
 var _toast_time: float = 0.0
@@ -71,6 +75,8 @@ func _ready() -> void:
 	top_left.add_theme_constant_override("separation", 4)
 	add_child(top_left)
 	_hp_bar = _bar(top_left, Color(0.85, 0.2, 0.2))
+	_shield_bar = _bar(top_left, Color("62dffc"), 6.0)
+	_shield_bar.max_value = CharacterStats.MAX_SHIELD
 	_shield_label = _label(top_left, 16)
 	_rage_bar = _bar(top_left, Color(1.0, 0.55, 0.1), 10.0)
 	_exp_bar = _bar(top_left, Color(0.3, 0.6, 1.0), 10.0)
@@ -78,7 +84,7 @@ func _ready() -> void:
 
 	# 右上角：FPS / 敌人数常驻在最上面一行，装备栏在它下方（不会被装备列表挤掉）
 	_stats_label = _label(self, 16)
-	_place(_stats_label, Vector4(1, 0, 1, 0), Vector4(-300, 16, -16, 40))
+	_place(_stats_label, Vector4(1, 0, 1, 0), Vector4(-460, 16, -16, 40))
 	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# 装备栏：默认紧凑显示前 COMPACT_ITEMS 件，Tab 展开为两列完整列表
 	_items_label = _rich_label(self, 16)
@@ -248,7 +254,8 @@ func _process(delta: float) -> void:
 	_hurt_pulse = maxf(0.0, _hurt_pulse - delta * 2.5)
 	_vignette_mat.set_shader_parameter("intensity", maxf(low, _hurt_pulse))
 	_hp_bar.max_value = stats.max_health
-	_hp_bar.value = stats.health
+	_hp_bar.value = maxf(stats.health, move_toward(_hp_bar.value, stats.health, stats.max_health * 1.6 * delta))
+	_shield_bar.value = stats.shield
 	_shield_label.text = "生命 %d/%d   护盾 %d   怒气 %d%s" % [stats.health, stats.max_health, stats.shield, stats.rage,
 			"   [光环 %.1fs]" % stats.aura_remaining if stats.aura_remaining > 0.0 else ""]
 	_rage_bar.value = stats.rage
@@ -257,13 +264,16 @@ func _process(delta: float) -> void:
 	_exp_bar.value = session.get_player_exp()
 	var t: float = session.get_game_time()
 	var dodge: String = "就绪" if player.dodge_cooldown_remaining <= 0.0 else "%.1fs" % player.dodge_cooldown_remaining
-	var auto_status: String = ""
-	if player.auto_cast:
-		auto_status = _get_auto_cast_status()
+	_status_timer -= delta
+	if _status_timer <= 0:
+		_status_timer = 0.2
+		_auto_status = _get_auto_cast_status() if player.auto_cast else ""
 	_info_label.text = "Lv%d   %d:%02d   击杀 %d   闪避[%s] %s%s" % [level, int(t / 60.0), int(t) % 60,
 			spawner.kills if spawner else 0, Settings.key_name(Settings.key_of("dash")), dodge,
-			"   [自动施放%s]" % auto_status if player.auto_cast else ""]
+			"   [自动施放%s]" % _auto_status if player.auto_cast else ""]
 	_stats_label.text = "FPS %d   敌人 %d" % [Engine.get_frames_per_second(), spawner.get_enemy_count() if spawner else 0]
+	if not BossArenaConfig.is_arena_mode:
+		_stats_label.text += "   " + SpawnDirector.Rules.clock(t)
 	_update_skills()
 	_update_items(stats)
 	_update_boss()
@@ -277,12 +287,14 @@ func _process(delta: float) -> void:
 func _get_auto_cast_status() -> String:
 	if player == null or not player.auto_cast:
 		return ""
-	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	var enemies: Array = get_tree().get_nodes_in_group("enemy_views" if NetConfig.is_client() else "enemies")
 	var r: float = 12.0 if player.attack_kind == "bolt" else 6.0
 	var near: int = 0
 	for e: Node in enemies:
 		if e is Node3D and (e as Node3D).global_position.distance_squared_to(player.global_position) < r * r:
 			near += 1
+			if near >= 5:
+				break
 
 	if near == 0:
 		return ": 等待敌人"
@@ -352,8 +364,13 @@ func _update_skills() -> void:
 			continue
 		var elem: String = Elements.of(id)
 		p.style.bg_color = Color(Elements.color(elem), 0.18) if not elem.is_empty() else Color(0.1, 0.1, 0.14, 0.8)
-		p.panel.modulate = Color.WHITE
+		if p.panel.modulate.a < 1.0:
+			p.panel.modulate = Color.WHITE
 		var remaining: float = abilities.get_cooldown_remaining(id)
+		if remaining <= 0.0 and p.get("cooling", false):
+			p.panel.modulate = Color(1.7, 1.7, 1.7)
+			p.panel.create_tween().tween_property(p.panel, "modulate", Color.WHITE, 0.2)
+		p["cooling"] = remaining > 0
 		p.name.text = "%s\nLv%d%s" % [skill.display_name, skill.level, "" if remaining <= 0.0 else "  %.1f" % remaining]
 		p.cd.value = 1.0 - remaining / skill.get_cooldown()
 		p.style.border_color = Color(0.5, 0.9, 1.0) if remaining <= 0.0 else Color(0.3, 0.3, 0.4)
@@ -419,6 +436,10 @@ func _update_boss() -> void:
 	var info: Dictionary = spawner.get_boss_info() if spawner else {}
 	_boss_box.visible = not info.is_empty()
 	if _boss_box.visible:
+		var entity: int = info.get("entity", info.get("index", 0))
+		if entity != _boss_entity:
+			_boss_entity = entity
+			on_boss_spawned()
 		_boss_label.text = "%s  阶段 %d" % [info.name, info.phase]
 		_boss_bar.max_value = info.max_hp
 		_boss_bar.value = info.hp
@@ -426,12 +447,13 @@ func _update_boss() -> void:
 		if info.has("pos"):
 			_boss_position = info.pos
 	else:
+		_boss_entity = -1
 		_boss_position = Vector3.ZERO
 
 
 ## Boss 屏幕外箭头指示器：Boss 出现后 10 秒内，如果 Boss 不在屏幕内，在屏幕边缘显示指向 Boss 的箭头
 func _update_boss_indicator() -> void:
-	if _boss_position == Vector3.ZERO or _boss_indicator_time <= 0.0:
+	if _boss_entity < 0 or _boss_indicator_time <= 0.0:
 		_boss_indicator.visible = false
 		return
 

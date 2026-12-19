@@ -352,13 +352,13 @@ static func judgment(target: Variant, damage: float, mods: Dictionary = {}) -> D
 ## 冰封（冰强度≥60）：冰冻 1.5 秒，消耗一半强度。Boss 抗性 0.3x。
 static func freeze(target: Variant, mods: Dictionary = {}) -> Dictionary:
 	var s: StatusEffects = status_of(target)
-	if s.ice_intensity < float(mods.get("freeze_threshold", FREEZE_MIN_INTENSITY)):
+	if s == null or s.ice_intensity < float(mods.get("freeze_threshold", FREEZE_MIN_INTENSITY)):
 		return {}
 	var dur: float = (FREEZE_DURATION + float(mods.get("freeze_bonus", 0.0))) \
-			* float(target.get("freeze_resist", 1.0))
+			* (float(target.freeze_resist) if "freeze_resist" in target else 1.0)
 	s.apply_frozen(dur, 0.0)
 	s.ice_intensity *= 0.5
-	_emit("freeze", target.global_position)
+	_emit("freeze", target.global_position if on_reaction.is_valid() else Vector3.ZERO)
 	return {"reaction": "freeze", "duration": dur, "consumed": false}
 
 

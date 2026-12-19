@@ -72,6 +72,8 @@ const CATEGORIES: Dictionary = {
 	"wave_start": ["wave_start", 150, -1.0, Vector2(1.0, 1.0)],
 	"wave_complete": ["wave_complete", 180, 0.0, Vector2(1.0, 1.0)],
 	"boss_roar": ["boss_roar", 300, -1.0, Vector2(0.95, 1.05)],
+	"down": ["player_hurt", 250, -1.0, Vector2(0.72, 0.75)],
+	"revive": ["heal_cast", 250, -2.0, Vector2(1.1, 1.15)],
 
 	# 拾取（经验 / 金币类掉落频繁，间隔短、音量低）
 	"item_pickup": ["item_pickup", 80, -2.0, Vector2(0.98, 1.02)],
@@ -86,6 +88,8 @@ const CATEGORIES: Dictionary = {
 const VARIANTS: int = 5
 ## 同时存在的播放器上限（500 敌人同时挨打时不让音频线程爆掉）
 const MAX_VOICES: int = 24
+const PRIORITY := ["boss_roar", "wave_complete", "hurt", "sk_resurrection", "down", "revive"]
+const RESERVED := 3
 const POOL_SIZE: int = 16  # 2D 播放器池大小
 
 static var _last_played_ms: Dictionary = {}  # 类别 -> 上次播放时间
@@ -123,7 +127,7 @@ static func play(parent: Node, category: String) -> AudioStreamPlayer:
 	var now: int = Time.get_ticks_msec()
 	if int(cfg[1]) > 0 and now - int(_last_played_ms.get(category, -100000)) < int(cfg[1]):
 		return null
-	if _voices >= MAX_VOICES:
+	if _voices >= (MAX_VOICES if category in PRIORITY else MAX_VOICES - RESERVED):
 		return null
 	var streams: Array = _load(category)
 	if streams.is_empty():
@@ -131,6 +135,8 @@ static func play(parent: Node, category: String) -> AudioStreamPlayer:
 	_last_played_ms[category] = now
 	if recorder.is_valid():
 		recorder.call(category)
+	if DisplayServer.get_name() == "headless":
+		return null
 
 	# 确保对象池已初始化
 	_ensure_pool(parent)
@@ -164,7 +170,7 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 	var now: int = Time.get_ticks_msec()
 	if int(cfg[1]) > 0 and now - int(_last_played_ms.get(category, -100000)) < int(cfg[1]):
 		return null
-	if _voices >= MAX_VOICES:
+	if _voices >= (MAX_VOICES if category in PRIORITY else MAX_VOICES - RESERVED):
 		return null
 	var streams: Array = _load(category)
 	if streams.is_empty():
@@ -172,6 +178,8 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 	_last_played_ms[category] = now
 	if recorder.is_valid():
 		recorder.call(category)  # 联机：客户端收到后用 play() 播放为 2D
+	if DisplayServer.get_name() == "headless":
+		return null
 
 	_ensure_pool(parent)
 	var player: AudioStreamPlayer3D = _acquire_3d()
@@ -257,3 +265,7 @@ static func _load(category: String) -> Array:
 ## 场景重载时播放器随场景释放，计数归零。
 static func reset_voices() -> void:
 	_voices = 0
+	_pool_host = null
+	_pool_2d.clear()
+	_pool_3d.clear()
+	_last_played_ms.clear()

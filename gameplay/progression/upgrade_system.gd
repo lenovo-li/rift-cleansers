@@ -4,6 +4,7 @@ class_name UpgradeSystem extends RefCounted
 ## type ∈ skill_new / skill_up / skill_swap / passive / stat_boost / equip_buff / heal
 
 const CHOICE_COUNT: int = 10
+const Builds = preload("res://gameplay/progression/build_paths.gd")
 ## 十张卡的分配：上排固定给技能（3 张旧技能升级 + 2 张新技能/替换），下排给被动 / 属性 / 装备强化。
 ## 某类不够时互相补位；被动等全部抽完后再用剩余技能卡补满。
 const SKILL_UP_SLOTS: int = 3
@@ -107,6 +108,8 @@ static func roll_choices(abilities: AbilitySystem, stats: CharacterStats, rng: R
 	if result.is_empty():
 		result.append(_option("heal", "", "治疗 %d" % int(HEAL_AMOUNT), "", 1.0))
 
+	for option in result:
+		option["path_hint"] = Builds.hint(option, abilities.equipped)
 	return result
 
 

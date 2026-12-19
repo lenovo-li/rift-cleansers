@@ -108,7 +108,7 @@ func hit(target: Variant, base_damage: float, heavy: bool = false) -> float:
 	if target.is_alive:
 		_apply_elements(target, damage)
 	if was_burning:
-		Reactions.ignite(target, alive_targets(), float(element_mods.get("ignite_mult", 1.0)))
+		Reactions.ignite(target, targets, float(element_mods.get("ignite_mult", 1.0)))
 	if was_marked and not target.is_alive:
 		marked_kills += 1
 	return damage
@@ -117,10 +117,11 @@ func hit(target: Variant, base_damage: float, heavy: bool = false) -> float:
 ## 附着技能元素与装备附加元素，记录触发的反应。
 func _apply_elements(target: Variant, damage: float) -> void:
 	if not element.is_empty():
-		_note(Elements.apply(target, element, intensity, damage, alive_targets(), element_mods))
+		# Reactions._in_radius 在发生反应时筛选存活目标，不为每次命中复制全场列表。
+		_note(Elements.apply(target, element, intensity, damage, targets, element_mods))
 	for e: Array in extra_elements:
 		if target.is_alive and str(e[0]) != element:
-			_note(Elements.apply(target, str(e[0]), float(e[1]), damage * 0.3, alive_targets(), element_mods))
+			_note(Elements.apply(target, str(e[0]), float(e[1]), damage * 0.3, targets, element_mods))
 
 
 func _note(r: Dictionary) -> void:

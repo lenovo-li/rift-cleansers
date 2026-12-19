@@ -16,6 +16,9 @@ var _rest: Dictionary = {}  # 分组名 -> 静止时的局部位置
 var _action: String = ""
 var _action_t: float = 0.0
 var _action_len: float = 1.0
+var archetype := ""
+var _blend := 0.0
+var _previous := {}
 
 
 ## 在 root（玩家的 "Mesh" 节点）下按拆件建出各部分。rig 为 ModelLibrary.rig() 的结果。
@@ -44,6 +47,10 @@ func build(root: MeshInstance3D, rig: Dictionary, materials: Callable) -> void:
 
 
 func play(action: String, duration: float = -1.0) -> void:
+	_previous.clear()
+	for key in parts:
+		_previous[key] = parts[key].rotation
+	_blend = 0.0
 	_action = action
 	_action_len = maxf(0.05, duration if duration > 0.0 else float(ACTIONS.get(action, 0.4)))
 	_action_t = 0.0
@@ -64,6 +71,27 @@ func update(delta: float, phase: float, run: float, punch: float, down: float) -
 	var arm_r: Vector3 = Vector3(swing * 0.55, 0, 0)
 	var body: Vector3 = Vector3(0, sin(phase) * 0.08 * run, 0)  # 跑动时扭腰
 	var head: Vector3 = Vector3(0, -body.y * 0.8, 0)
+	var idle := (1.0 - run) * (1.0 - down)
+	var breath := sin(phase * 1.3) * idle
+	body.x += 0.035 * breath
+	arm_l.z += 0.04 * breath
+	arm_r.z -= 0.04 * breath
+	match archetype:
+		"iron_guard":
+			arm_l.x += 0.32 * idle
+			body.y -= 0.09 * idle
+		"shadow_walker":
+			body.x -= 0.18 * (1.0 - down)
+			arm_r.x -= run * 0.25
+		"elementalist":
+			arm_l.x += 0.55 * idle + 0.08 * breath
+			arm_l.z += 0.25 * idle
+		"cleric":
+			arm_r.x += 0.45 * idle
+			head.x -= 0.09 * idle
+	_blend = minf(1.0, _blend + delta / minf(0.075, _action_len * 0.25))
+	if down > 0.2:
+		_action = ""
 	# 受击：上身后仰、手臂张开
 	if punch > 0.0:
 		body.x += punch * 0.35
@@ -104,7 +132,7 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 				a = lerpf(-2.3, 1.3, _ease_in((t - 0.25) / 0.3))
 			else:
 				a = lerpf(1.3, 0.0, _ease_out((t - 0.55) / 0.45))
-			var twist: float = (-0.35 if t < 0.25 else 0.45) * back
+			var twist: float = lerpf(-0.35, 0.45, smoothstep(0.2, 0.5, t)) * back
 			if _action == "swing":
 				arm_r = Vector3(a, 0, -0.15)
 				body.y += twist
@@ -147,7 +175,7 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 		"spin":
 			# 旋风：身体持续自转、双臂平展
 			var k: float = minf(t / 0.1, 1.0) * back
-			body.y += t * _action_len * 9.0
+			body.y += t * maxf(1, roundf(_action_len * 9.0 / TAU)) * TAU
 			arm_l = Vector3(0.3, 0, 1.3 * k)
 			arm_r = Vector3(0.3, 0, -1.3 * k)
 			head.y -= body.y  # 头朝前，只转身体
@@ -160,6 +188,10 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 func _pose(key: String, rot: Vector3) -> void:
 	var mi: MeshInstance3D = parts.get(key)
 	if mi != null:
+		if _blend < 1.0 and _previous.has(key):
+			var from: Vector3 = _previous[key]
+			var k := smoothstep(0.0, 1.0, _blend)
+			rot = Vector3(lerp_angle(from.x, rot.x, k), lerp_angle(from.y, rot.y, k), lerp_angle(from.z, rot.z, k))
 		mi.rotation = rot
 
 

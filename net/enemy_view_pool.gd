@@ -1,6 +1,6 @@
 class_name EnemyViewPool extends Node3D
 ## 客户端敌人显示：按主机快照维护一组 MeshInstance3D（与主机敌人共用网格/材质缓存）。
-## 不运行 AI 和物理，只做位置平滑、朝向、四肢动画（EnemyAnimator，按位置变化推算速度，没有攻击动作）、
+## 不运行 AI 和物理，只做位置平滑、朝向、四肢动画、快照攻击相位校准、
 ## 受击闪白和飘字（按血量比例下降估算伤害）；快照里 1 秒没再出现的敌人视为已消失。
 
 const SpawnerScript: GDScript = preload("res://gameplay/spawn/enemy_spawner.gd")
@@ -32,6 +32,11 @@ func apply(records: Array[Dictionary]) -> void:
 			_views[r.id] = v
 		v.target = r.pos
 		v.seen = now
+		var motion: int = r.get("motion", 0)
+		if v.anim != null:
+			(v.anim as EnemyAnimator).sync_motion(motion)
+		elif motion > 0 and (motion & 3) == EnemyAnimator.Kind.WINDUP:
+			v.flash = 0.15
 		if r.hp < v.hp - 0.001:
 			v.flash = 0.08
 			if v.anim != null:

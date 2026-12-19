@@ -10,7 +10,7 @@ var can_restart: bool = true
 
 ## record：SaveData.record_run 的返回值（空 = 本局未记录，例如测试）。
 static func build(victory: bool, reason: String, session: GameSession, kills: int, p_can_restart: bool = true,
-		record: Dictionary = {}) -> GameOverPanel:
+		record: Dictionary = {}, summary: Dictionary = {}) -> GameOverPanel:
 	var panel: GameOverPanel = GameOverPanel.new()
 	panel.can_restart = p_can_restart
 	panel.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -37,6 +37,9 @@ static func build(victory: bool, reason: String, session: GameSession, kills: in
 			names.append(Achievements.name_of(id))
 		if not names.is_empty():
 			saved += "新成就：%s\n\n" % "、".join(names)
+	if not summary.is_empty():
+		saved = "团队战报   /   首领 %d   有效伤害 %d   最高单击 %d\n承伤 %d   生命恢复 %d\n\n" % [
+			summary.bosses, summary.damage, summary.peak, summary.received, summary.recovered] + saved
 	label.text = "%s
 
 %s

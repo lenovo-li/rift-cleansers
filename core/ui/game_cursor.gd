@@ -20,6 +20,11 @@ static func set_combat(on: bool) -> void:
 		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 
 
+static func release() -> void:
+	set_combat(false)
+	_crosshair = null
+
+
 static func is_combat() -> bool:
 	return _combat
 

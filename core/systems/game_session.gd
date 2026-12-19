@@ -1,6 +1,6 @@
 class_name GameSession extends Node
 ## 游戏会话：计时、暂停、经验与升级、胜负。
-## 目标 10 分钟：9:00 Boss 登场，击败 Boss 胜利；玩家死亡失败。
+## 普通模式按 RunRules 时间线击败全部首领；竞技场独立判定。
 
 signal game_started
 signal game_over(reason: String, victory: bool)
@@ -16,6 +16,16 @@ var player_exp: float = 0.0
 var player_count_provider: Callable = Callable()
 ## 经验获取加成（主机本地玩家的「智慧」天赋）
 var exp_bonus: float = 0.0
+
+## 测试入口在实例化游戏场景前设置，正常游戏使用独立的随机序列。
+static var simulation_seed: int = -1
+
+
+static func seed_stream(rng: RandomNumberGenerator, stream: String) -> void:
+	if simulation_seed < 0:
+		rng.randomize()
+	else:
+		rng.seed = hash([simulation_seed, stream])
 
 
 func start_game() -> void:

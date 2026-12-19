@@ -29,11 +29,11 @@ def run_one(char, seed, extra, out_dir, tag=""):
     cmd = [GODOT, "--headless", "--fixed-fps", "60", "--path", ROOT, "--script", "res://tests/sim_full_run.gd",
            "--", "--seed=%d" % seed, "--char=%s" % char] + extra
     with open(log, "w", encoding="utf-8", errors="replace") as f:
-        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
+        result = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=1800)
     text = open(log, encoding="utf-8", errors="replace").read()
     m = END_RE.search(text)
     kills = KILLS_RE.findall(text)
-    if not m:
+    if not m or result.returncode or 'SCRIPT ERROR:' in text or '[full] FAIL:' in text:
         return {"char": char, "seed": seed, "ok": False}
     return {"char": char, "seed": seed, "ok": True, "victory": m.group(1) == "true", "reason": m.group(2),
             "time": int(m.group(3)), "level": int(m.group(4)), "kills": int(kills[-1]) if kills else 0}
@@ -62,7 +62,7 @@ def main():
                 print("  %-13s seed=%-3d %s t=%3ds Lv%-2d kills=%-5d %s" % (char, r["seed"],
                       "WIN " if r["victory"] else "LOSE", r["time"], r["level"], r["kills"], r["reason"]))
             else:
-                print("  %-13s seed=%-3d ERROR（没有 END 行，见日志）" % (char, r["seed"]))
+                print("  %-13s seed=%-3d ERROR（退出异常、脚本错误或缺少 END，见日志）" % (char, r["seed"]))
                 failed = True
         if done:
             wins = sum(1 for r in done if r["victory"])

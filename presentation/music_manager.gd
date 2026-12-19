@@ -1,6 +1,5 @@
 extends Node
-## 背景音乐管理器 v2：动态音乐系统，根据战斗强度平滑过渡。
-## 三个状态（探索/战斗/Boss）× 双层播放器交叉淡入淡出，避免切换时的断点感。
+## 每首曲目独立保留播放位置；过渡中改变目标时直接从当前功率衔接。
 ## 切换规则：Boss 在场 → Boss 曲；敌人 ≥ BATTLE_THRESHOLD → 战斗曲；≤ EXPLORE_THRESHOLD → 探索曲；中间保持不变。
 ## 每张地图一套：assets/audio/music/<地图 id>_{explore,battle,boss}.ogg，缺失时回退到灰烬王城。
 
@@ -18,36 +17,49 @@ const EXPLORE_THRESHOLD: int = 3
 
 ## 地图 id（进场前设置；为空时读 NetConfig.map_id）
 var map_id: String = ""
-var _players: Array[AudioStreamPlayer] = []  # 双层播放器用于交叉淡入淡出
+var _players: Array[AudioStreamPlayer] = []
+var _pulses: Dictionary = {}
+var _power := PackedFloat32Array([0, 0, 0])
+var _pressure := 0.0
+var _layer := 0.0
+var _recent_hit := 0.0
+var _last_hp := -1.0
 var _active_idx: int = 0  # 当前播放的播放器索引
 var _state: State = State.EXPLORE
 var _streams: Dictionary = {}  # State -> AudioStream
 var _transition_timer: float = 0.0
 var _is_transitioning: bool = false
-var _fade_from_db: float = -80.0  # 淡出的那首开始淡出时的音量
 
 
 func _ready() -> void:
 	if map_id.is_empty():
 		map_id = NetConfig.map_id
-	for state: State in TRACK_NAMES:
-		var stream: AudioStream = load(track_path(map_id, state))
-		if stream is AudioStreamOggVorbis:
-			(stream as AudioStreamOggVorbis).loop = true
-		_streams[state] = stream
-
-	# 创建双层播放器
-	for i in 2:
-		var player: AudioStreamPlayer = AudioStreamPlayer.new()
-		player.volume_db = -80.0
-		player.bus = Settings.MUSIC_BUS
-		player.process_mode = Node.PROCESS_MODE_ALWAYS
-		add_child(player)
+	for state in [State.EXPLORE, State.BATTLE, State.BOSS]:
+		var path := track_path(map_id, state)
+		var player := cue(self, path, true, -80.0, false)
 		_players.append(player)
+		_streams[state] = player.stream
+		var pulse := path.get_basename() + "_pulse.ogg"
+		if ResourceLoader.exists(pulse):
+			_pulses[state] = cue(self, pulse, true, -80.0, false)
 
 	_play_on(_active_idx, State.EXPLORE, -80.0)
 	_transition_timer = 0.0
 	_is_transitioning = true  # 开局从静音淡入（另一个播放器没在播，淡出那半边无影响）
+
+
+static func cue(parent: Node, path: String, looping: bool, db: float, start: bool = true) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.stream = load(path)
+	if player.stream is AudioStreamOggVorbis:
+		player.stream.loop = looping
+	player.volume_db = db
+	player.bus = Settings.MUSIC_BUS
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(player)
+	if start and player.is_inside_tree() and DisplayServer.get_name() != "headless":
+		player.play()
+	return player
 
 
 ## 该地图该状态的曲目路径；地图没有专属曲目时用默认地图的。
@@ -61,6 +73,10 @@ static func track_path(p_map_id: String, state: State) -> String:
 
 
 func _process(delta: float) -> void:
+	_recent_hit = maxf(0, _recent_hit - delta)
+	_layer = move_toward(_layer, _pressure, delta * 0.7)
+	for i: int in _pulses:
+		_pulses[i].volume_linear = _players[i].volume_linear * _layer * 0.45
 	if not _is_transitioning:
 		return
 
@@ -69,13 +85,39 @@ func _process(delta: float) -> void:
 	var ease_t: float = t * t * (3.0 - 2.0 * t)  # smoothstep
 
 	# 交叉淡入淡出
-	var old_idx: int = 1 - _active_idx
-	_players[_active_idx].volume_db = lerpf(-80.0, _get_target_volume(), ease_t)
-	_players[old_idx].volume_db = lerpf(_fade_from_db, -80.0, ease_t)
+	var target := db_to_linear(_get_target_volume())
+	for i in _players.size():
+		var end_power := target * target if i == _active_idx else 0.0
+		_players[i].volume_linear = sqrt(maxf(0.0, lerpf(_power[i], end_power, ease_t)))
 
 	if _transition_timer >= FADE_TIME:
 		_is_transitioning = false
-		_players[old_idx].stop()
+		for i in _players.size():
+			if i != _active_idx:
+				_players[i].stop()
+				if _pulses.has(i):
+					_pulses[i].stop()
+
+
+func sample(player: Node3D, boss: Dictionary) -> void:
+	var hp: float = player.stats.health_ratio()
+	if _last_hp >= 0.0 and hp < _last_hp:
+		_recent_hit = 3.0
+	_last_hp = hp
+	var danger := 0
+	var group := "enemy_views" if NetConfig.is_client() else "enemies"
+	for enemy: Node3D in get_tree().get_nodes_in_group(group):
+		var distance := enemy.global_position.distance_squared_to(player.global_position)
+		if distance <= 144.0:
+			danger += 2 if distance <= 16.0 else 1
+			if enemy is Enemy and enemy.is_elite():
+				danger += 2
+	if _recent_hit > 0:
+		danger = maxi(danger, BATTLE_THRESHOLD)
+	_pressure = clampf((danger - 6) / 22.0 + maxf(0, 0.4 - hp), 0, 1)
+	if not boss.is_empty():
+		_pressure = maxf(_pressure, float(boss.phase) / 3.0)
+	update_state(danger, not boss.is_empty())
 
 
 ## 根据附近敌人数量和 Boss 存在情况切换状态（由 GameScene 每秒调用一次）。
@@ -85,7 +127,7 @@ func update_state(enemy_count: int, has_boss: bool) -> void:
 		new_state = State.BOSS
 	elif enemy_count >= BATTLE_THRESHOLD:
 		new_state = State.BATTLE
-	elif enemy_count <= EXPLORE_THRESHOLD:
+	elif enemy_count <= EXPLORE_THRESHOLD or _state == State.BOSS:
 		new_state = State.EXPLORE
 	else:
 		# 在阈值之间保持当前状态，避免频繁切换
@@ -97,12 +139,12 @@ func update_state(enemy_count: int, has_boss: bool) -> void:
 
 
 func _transition_to(state: State) -> void:
-	if _is_transitioning:
-		# 上一次过渡还没完：正在淡出的那首直接停掉，正在淡入的那首从当前音量开始淡出
-		_players[1 - _active_idx].stop()
-	_fade_from_db = _players[_active_idx].volume_db
-	_active_idx = 1 - _active_idx
-	_play_on(_active_idx, state, -80.0)
+	for i in _players.size():
+		_power[i] = _players[i].volume_linear ** 2
+	_active_idx = state
+	if not _players[state].playing:
+		_play_on(_active_idx, state, _players[state].volume_db)
+	print_verbose("[Music] map=%s state=%s" % [map_id, TRACK_NAMES[state]])
 	_transition_timer = 0.0
 	_is_transitioning = true
 
@@ -110,7 +152,10 @@ func _transition_to(state: State) -> void:
 func _play_on(idx: int, state: State, start_volume_db: float) -> void:
 	_players[idx].stream = _streams[state]
 	_players[idx].volume_db = start_volume_db
-	_players[idx].play()
+	if is_inside_tree() and DisplayServer.get_name() != "headless":
+		_players[idx].play()
+		if _pulses.has(idx):
+			_pulses[idx].play()
 
 
 func _get_target_volume() -> float:
@@ -119,6 +164,8 @@ func _get_target_volume() -> float:
 
 ## 停止音乐（游戏结束/暂停）。
 func stop() -> void:
+	for pulse: AudioStreamPlayer in _pulses.values():
+		pulse.stop()
 	for player in _players:
 		player.stop()
 	_is_transitioning = false

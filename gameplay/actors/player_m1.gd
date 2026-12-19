@@ -1,5 +1,7 @@
 extends CharacterBody3D
 ## 玩家：移动、闪避、自动攻击、6 个主技能、被动/装备、受击结算。角色（铁卫/元素术士）由 character_id 决定。
+const CastModifiers = preload("res://gameplay/actors/cast_modifiers.gd")
+const CombatFeedback = preload("res://presentation/combat_feedback.gd")
 ## 数值规则在 CharacterStats / 各 Skill 里，这里只负责输入、场景交互和表现。
 ## 联机（M2）按 control 分四种：
 ## - LOCAL     单人或主机本地玩家：读键盘，完整结算
@@ -130,7 +132,7 @@ var mouse_aim_active: bool = false
 
 
 func _ready() -> void:
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "player_m1" + str(net_slot))
 	add_to_group("players")
 	collision_layer = 1 << 2
 	collision_mask = (1 << 0) | (1 << 1)
@@ -250,7 +252,7 @@ func _physics_process(delta: float) -> void:
 		_update_mouse_aim()
 		_update_mouse_aim_mode(delta)
 
-	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	var enemies: Array = _enemies()
 	if ai_controlled and bot != null:
 		bot.think(self, enemies)
 	_move(delta, _desired_direction())
@@ -414,69 +416,7 @@ func make_context(enemies: Array) -> SkillContext:
 	ctx.has_aim = has_aim and not ai_controlled
 	ctx.manual_aim = mouse_aim_active
 
-	# 元素系统：共鸣 + 协同 + 装备
-	_apply_resonance_and_synergy(ctx)
-	_apply_element_equipment(ctx)
-
 	return ctx
-
-
-## 计算元素共鸣与技能协同加成，应用到 damage_mult / 特殊效果。
-func _apply_resonance_and_synergy(ctx: SkillContext) -> void:
-	var skill_ids: Array[String] = []
-	for sid: String in ability_system.pool():
-		if ability_system.get_skill(sid) != null:
-			skill_ids.append(sid)
-
-	# 元素共鸣
-	var has_crystal: bool = stats.has_equipment("resonance_crystal")
-	var resonances: Dictionary = ElementalResonance.calculate(skill_ids, has_crystal)
-	# 特殊效果存入 element_mods
-	for elem: String in resonances:
-		var level: int = resonances[elem]
-		match elem:
-			"fire":
-				if level >= ElementalResonance.MAJOR:
-					ctx.element_mods["ignite_mult"] = 1.5
-				if level >= ElementalResonance.PERFECT:
-					ctx.element_mods["dot_mult"] = 1.3
-			"ice":
-				if level >= ElementalResonance.MAJOR:
-					ctx.element_mods["freeze_threshold"] = 45.0
-				if level >= ElementalResonance.PERFECT:
-					ctx.element_mods["shatter_aoe"] = true
-			"lightning":
-				if level >= ElementalResonance.MAJOR:
-					ctx.chain_bonus += 1
-				if level >= ElementalResonance.PERFECT:
-					ctx.element_mods["reaction_cd_mult"] = 0.7
-			"wind":
-				if level >= ElementalResonance.MAJOR:
-					ctx.element_mods["swirl_mult"] = 1.3
-				if level >= ElementalResonance.PERFECT:
-					ctx.knockback_mult *= 1.3
-			"poison":
-				if level >= ElementalResonance.MAJOR:
-					ctx.element_mods["poison_mult"] = 1.3
-				if level >= ElementalResonance.PERFECT:
-					ctx.element_mods["poison_heal_mult"] = 2.0
-			"shadow":
-				if level >= ElementalResonance.MAJOR:
-					ctx.marked_crit_bonus = 0.2
-				if level >= ElementalResonance.PERFECT:
-					ctx.execute_bonus = 0.05
-			"holy":
-				if level >= ElementalResonance.MAJOR:
-					ctx.heal_mult *= 1.2
-				if level >= ElementalResonance.PERFECT:
-					pass  # 净化时灼烧周围敌人（需要在净化反应中实现）
-
-
-
-## 装备对元素的影响。
-func _apply_element_equipment(ctx: SkillContext) -> void:
-	# 持续延长对 zone 的影响在 post_cast 里应用
-	pass
 
 
 ## 施放技能；未拥有或冷却中返回空字典。use_aim = false 时忽略鼠标瞄准点（自动施放）。
@@ -485,7 +425,7 @@ func cast_skill(skill_id: String, use_aim: bool = true) -> Dictionary:
 		return {}
 
 	# 施法瞬间：方向性技能自动朝向最近敌人（智能施法）
-	var enemies: Array = get_tree().get_nodes_in_group("enemies")
+	var enemies: Array = _enemies()
 	_auto_aim_for_skill(skill_id, enemies)
 
 	var skill: Skill = ability_system.get_skill(skill_id)
@@ -495,56 +435,7 @@ func cast_skill(skill_id: String, use_aim: bool = true) -> Dictionary:
 	ctx.damage_mult *= skill.level_bonus()
 	ctx.area_mult *= skill.area_multiplier()  # 技能等级提升范围
 
-	# 设置技能元素
-	var elem: String = Elements.of(skill_id)
-	ctx.element = elem
-	ctx.intensity = Elements.intensity_of(skill_id)
-	if ctx.element_mods.has("intensity_mult"):
-		ctx.intensity *= float(ctx.element_mods["intensity_mult"])
-
-	# 元素共鸣伤害加成
-	if not elem.is_empty():
-		var skill_ids: Array[String] = []
-		for sid: String in ability_system.pool():
-			if ability_system.get_skill(sid) != null:
-				skill_ids.append(sid)
-		var has_crystal: bool = stats.has_equipment("resonance_crystal")
-		var resonances: Dictionary = ElementalResonance.calculate(skill_ids, has_crystal)
-		if resonances.has(elem):
-			ctx.damage_mult *= ElementalResonance.damage_mult(elem, resonances[elem])
-
-	# 技能协同加成 + 装备加成（合并到一起避免覆盖）
-	var owned: Array[String] = []
-	for sid: String in ability_system.pool():
-		if ability_system.get_skill(sid) != null:
-			owned.append(sid)
-	var syn: Dictionary = SkillSynergy.bonuses_for(skill_id, owned)
-	ctx.damage_mult *= syn.damage * EquipmentEffects.damage_mult(stats, skill_id)
-
-	# 合并装备 element_mods（不覆盖共鸣设置的值）
-	var equip_mods: Dictionary = EquipmentEffects.element_mods(stats, skill_id)
-	for k: String in equip_mods:
-		if k == "dot_mult":
-			ctx.element_mods[k] = ctx.element_mods.get(k, 1.0) * syn.dot * float(equip_mods[k])
-		elif not ctx.element_mods.has(k):
-			ctx.element_mods[k] = equip_mods[k]
-		else:
-			# intensity_mult 等需要叠乘的
-			if k.ends_with("_mult"):
-				ctx.element_mods[k] = float(ctx.element_mods[k]) * float(equip_mods[k])
-
-	ctx.cc_mult *= syn.cc
-	ctx.chain_bonus += syn.chain + EquipmentEffects.chain_bonus(stats)
-	ctx.knockback_mult = EquipmentEffects.knockback_mult(stats)
-	ctx.shatter_mult = EquipmentEffects.shatter_mult(stats)
-	ctx.area_mult *= EquipmentEffects.area_mult(stats, skill_id)
-	ctx.heal_mult *= EquipmentEffects.heal_mult(stats)
-
-	# 双元素/三元素装备
-	ctx.extra_elements = EquipmentEffects.extra_elements(stats, elem, ctx.intensity)
-
-	if skill_id == "taunt":
-		ctx.area_mult = stats.taunt_radius_multiplier()
+	CastModifiers.prepare(skill_id, ctx, ability_system, stats)
 	var result: Dictionary = ability_system.cast(skill_id, ctx)
 	if result.is_empty():
 		return result
@@ -552,79 +443,14 @@ func cast_skill(skill_id: String, use_aim: bool = true) -> Dictionary:
 	_apply_skill_result(skill_id, result, ctx)
 
 	# 装备后处理效果
-	_apply_equipment_post_cast(skill_id, ctx, result)
+	CastModifiers.after_cast(self, skill_id, ctx, result)
 
 	return result
 
 
-## 技能施放后的装备效果（回响、连锁反应等）
-func _apply_equipment_post_cast(skill_id: String, ctx: SkillContext, result: Dictionary) -> void:
-	# 持续延长：zone 持续时间 +50%
-	if stats.has_equipment("duration_extension") and SkillSynergy.has_tag(skill_id, "dot"):
-		for z: GroundZone in ctx.new_zones:
-			z.remaining *= 1.5
-
-	# 吸血印记：技能伤害的15%转化为生命
-	if stats.has_equipment("vampire_sigil"):
-		heal(float(result.get("damage", 0.0)) * 0.15)
-
-	# 超频核心：消耗5%当前生命
-	if stats.has_equipment("overclock_core") and stats.health > 0.0:
-		stats.health = maxf(1.0, stats.health - stats.health * 0.05)
-
-	# 冷却返还：击杀标记敌人返还20%冷却（立即生效）
-	if stats.has_equipment("cooldown_return") and ctx.marked_kills > 0:
-		for sid: String in ability_system.pool():
-			var cd: float = ability_system._cooldowns.get(sid, 0.0)
-			if cd > 0.0:
-				ability_system._cooldowns[sid] = cd * 0.8
-
-	# 回响打击与连锁反应：延迟处理（async）
-	if stats.has_equipment("echo_strikes") or (stats.has_equipment("chain_reaction") and SkillSynergy.has_tag(skill_id, "aoe")):
-		_queue_delayed_equipment_effects(skill_id, ctx, result)
-
-
-func _queue_delayed_equipment_effects(skill_id: String, ctx: SkillContext, result: Dictionary) -> void:
-	await get_tree().create_timer(1.0).timeout
-	if is_dead:
-		return
-	# 回响打击：1秒后再次触发40%伤害
-	if stats.has_equipment("echo_strikes") and ctx.hit_log.size() > 0:
-		var damage: float = float(result.get("damage", 0.0)) * 0.4 / maxi(1, ctx.hit_log.size())
-		for t: Variant in ctx.hit_log:
-			if is_instance_valid(t) and t.is_alive:
-				t.take_damage(damage)
-	# 连锁反应：范围技能命中3+敌人触发二次爆炸
-	if stats.has_equipment("chain_reaction") and SkillSynergy.has_tag(skill_id, "aoe"):
-		if ctx.hit_log.size() >= 3:
-			var center: Vector3 = Vector3.ZERO
-			for t: Variant in ctx.hit_log:
-				if is_instance_valid(t):
-					center += t.global_position
-			center /= float(ctx.hit_log.size())
-			var damage: float = float(result.get("damage", 0.0)) * 0.3 / maxi(1, ctx.hit_log.size())
-			for t: Variant in get_tree().get_nodes_in_group("enemies"):
-				if is_instance_valid(t) and t.is_alive:
-					var d: float = (t.global_position - center).length()
-					if d <= 3.0:
-						t.take_damage(damage)
-			SkillVfx.pulse_ring(_fx_parent, center, 3.0, Color(1, 0.6, 0.2, 0.6), 0.25)
-
-
-## 技能结算后的位移、状态和手感（音效 / 震屏 / 顿帧）；视觉特效交给 SkillFx 按段位编排。
 func _apply_skill_result(skill_id: String, result: Dictionary, ctx: SkillContext) -> void:
-	var tier: int = int(result.get("tier", 1))
-	var skill: Skill = ability_system.get_skill(skill_id)
-	var intensity: float = skill.vfx_intensity() if skill != null else 1.0
-	var hits: int = int(result.get("hits", 0))
 	match skill_id:
-		"shield_bash":
-			if hits > 0:
-				_shake(0.2 + 0.05 * tier)
-				HitStop.trigger(get_tree(), 0.03 + 0.005 * tier)
-				SfxManager.play(_fx_parent, "heavy")
 		"taunt":
-			SfxManager.play(_fx_parent, "shield_up")
 			if float(result.get("shield", 0.0)) > 0.0:
 				stats.add_shield(float(result.shield))
 		"charge":
@@ -633,32 +459,8 @@ func _apply_skill_result(skill_id: String, result: Dictionary, ctx: SkillContext
 			result.end_position = end
 			_start_dash((end - global_position) / CHARGE_TIME, CHARGE_TIME)
 			_invulnerable_time = CHARGE_TIME
-			if hits > 0:
-				SfxManager.play(_fx_parent, "heavy")
-				HitStop.trigger(get_tree(), 0.04)
-			_shake(0.2 + (0.1 if tier >= 5 else 0.0))
-		"ground_slam":
-			SfxManager.play(_fx_parent, "slam")
-			HitStop.trigger(get_tree(), 0.06)
-			_shake(0.35 + (0.15 if tier >= 8 else 0.0))
 		"reflect_aura":
-			SfxManager.play(_fx_parent, "shield_up")
 			stats.set_aura(float(result.aura_duration), float(result.reflect), float(result.reduction))
-		"fireball":
-			SfxManager.play(_fx_parent, "fire_cast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "fire_impact")
-		"ice_lance":
-			SfxManager.play(_fx_parent, "ice_cast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "ice_shatter")
-		"frost_nova":
-			SfxManager.play(_fx_parent, "ice_shatter")
-			_shake(0.2)
-		"chain_lightning":
-			SfxManager.play(_fx_parent, "lightning_cast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "lightning_hit")
 		"shadow_step":
 			var path: Array = result.get("path", [])
 			if path.size() >= 2:
@@ -668,125 +470,9 @@ func _apply_skill_result(skill_id: String, result: Dictionary, ctx: SkillContext
 					end = MapBase.current.find_free(end, 0.6)
 				global_position = end
 				_invulnerable_time = maxf(_invulnerable_time, 0.25)
-				if hits > 0:
-					SfxManager.play(_fx_parent, "heavy")
-					HitStop.trigger(get_tree(), 0.03)
 		"smoke_bomb":
 			_invulnerable_time = maxf(_invulnerable_time, float(result.invulnerable))
-		"execute":
-			if result.has("center"):
-				if result.executed:
-					HitStop.trigger(get_tree(), 0.06)
-					_shake(0.25 + (0.15 if tier >= 8 else 0.0))
-				SfxManager.play(_fx_parent, "heavy")
-		"smite":
-			SfxManager.play(_fx_parent, "lightning_cast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "explosion_heavy")
-		"holy_nova":
-			SfxManager.play(_fx_parent, "heal_cast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "explosion_heavy")
-		"blessing":
-			SfxManager.play(_fx_parent, "holy_buff")
-		"sanctuary":
-			SfxManager.play(_fx_parent, "heal_cast")
-		"divine_shield":
-			SfxManager.play(_fx_parent, "shield_up")
-		"meteor":
-			SfxManager.play(_fx_parent, "fire_cast")
-		"storm_field":
-			SfxManager.play(_fx_parent, "lightning_cast")
-		"whirlwind":
-			if hits > 0:
-				SfxManager.play(_fx_parent, "heavy")
-		"fan_of_knives":
-			if hits > 0:
-				SfxManager.play(_fx_parent, "crit_hit")
-		"death_mark":
-			SfxManager.play(_fx_parent, "crit_hit")
-		"blade_flurry":
-			if hits > 0:
-				SfxManager.play(_fx_parent, "crit_hit")
-		"divine_intervention":
-			SfxManager.play(_fx_parent, "holy_buff")
-		"earthquake":
-			SfxManager.play(_fx_parent, "sk_earthquake")
-			_shake(0.4 + 0.1 * tier)
-			HitStop.trigger(get_tree(), 0.05)
-		"iron_wall":
-			SfxManager.play(_fx_parent, "sk_iron_wall")
-		"war_cry":
-			SfxManager.play(_fx_parent, "sk_war_cry")
-			_shake(0.15)
-		"flame_cleave":
-			SfxManager.play(_fx_parent, "sk_flame_cleave")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "fire_impact")
-			_shake(0.2)
-		"thunderstorm":
-			SfxManager.play(_fx_parent, "sk_thunderstorm")
-			_shake(0.25)
-		"frost_barrier":
-			SfxManager.play(_fx_parent, "sk_frost_barrier")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "ice_shatter")
-		"arcane_barrage":
-			SfxManager.play(_fx_parent, "sk_arcane_barrage")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "crit_hit")
-		"lava_blast":
-			SfxManager.play(_fx_parent, "sk_lava_blast")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "explosion_heavy")
-			_shake(0.3 + 0.1 * tier)
-		"eviscerate":
-			if result.has("center"):
-				SfxManager.play(_fx_parent, "sk_eviscerate")
-				if result.get("executed", false):
-					HitStop.trigger(get_tree(), 0.05)
-					_shake(0.3)
-		"shadow_clone":
-			SfxManager.play(_fx_parent, "sk_shadow_clone")
-		"backstab":
-			if result.has("center"):
-				SfxManager.play(_fx_parent, "sk_backstab")
-				if tier >= 3:
-					HitStop.trigger(get_tree(), 0.04)
-		"poison_blade":
-			SfxManager.play(_fx_parent, "sk_poison_blade")
-		"guardian_angel":
-			SfxManager.play(_fx_parent, "sk_guardian_angel")
-		"purify":
-			SfxManager.play(_fx_parent, "sk_purify")
-			if hits > 0:
-				SfxManager.play(_fx_parent, "explosion_heavy")
-		"resurrection":
-			SfxManager.play(_fx_parent, "sk_resurrection")
-			if int(result.get("revived", 0)) > 0:
-				_shake(0.3)
-		"holy_wrath":
-			if result.has("center"):
-				SfxManager.play(_fx_parent, "sk_holy_wrath")
-				_shake(0.25 + 0.1 * tier)
-	SkillFx.play(_fx_parent, self, skill_id, result, ctx.origin, ctx.flat_facing(), tier, intensity)
-	for zone: GroundZone in ctx.new_zones:
-		if zone.anchor == null:
-			var color: Color = Color(0.6, 0.45, 0.2, 0.3)
-			match zone.kind:
-				"flame": color = SkillVfx.FLAME_COLOR
-				"frost": color = Color(0.5, 0.85, 1.0, 0.3)
-				"smoke": color = Color(0.35, 0.3, 0.45, 0.45)
-				"holy": color = Color(1.0, 0.9, 0.45, 0.3)
-				"thunderstorm": color = Color(0.55, 0.65, 1.0, 0.3)
-				"earthquake": color = Color(0.65, 0.5, 0.3, 0.35)
-				"shadow": color = Color(0.5, 0.3, 0.8, 0.35)
-			SkillVfx.ground_zone(_fx_parent, zone.a, zone.b, zone.half_width, zone.remaining, color, zone.kind)
-	if skill_id in ["shield_bash", "charge", "shadow_step", "smoke_bomb", "whirlwind", "fan_of_knives",
-			"blade_flurry", "execute", "flame_cleave", "eviscerate", "backstab", "poison_blade"]:
-		SfxManager.play_whoosh(_fx_parent)  # 物理技能的挥舞声；法术类技能各自有施法音
-	print("[PlayerM1] %s Lv%d (Tier%d) hits=%d damage=%.0f" % [skill_id, ability_system.get_level(skill_id),
-			tier, hits, float(result.get("damage", 0.0))])
+	CombatFeedback.play(self, _fx_parent, skill_id, result, ctx)
 
 
 ## 自动攻击。烈焰核心附加燃烧，汲取手套吸血。返回命中数量，便于测试。
@@ -815,10 +501,19 @@ func auto_attack() -> int:
 	return hits
 
 
+@onready var _spawner: Node = get_node_or_null("../EnemySpawner")
+
+
+func _enemies(center: Vector3 = Vector3.ZERO, radius: float = -1.0) -> Array[Node]:
+	if _spawner != null and Engine.is_in_physics_frame() and _spawner.grid.frame == Engine.get_physics_frames():
+		return _spawner.grid.enemies if radius < 0 else _spawner.grid.candidates(center, radius)
+	return get_tree().get_nodes_in_group("enemies")
+
+
 func _pulse_victims() -> Array:
 	var result: Array = []
 	var range_sq: float = attack_range * attack_range
-	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+	for enemy: Node in _enemies(global_position, attack_range):
 		if not (enemy is Node3D) or not enemy.is_alive:
 			continue
 		var offset: Vector3 = (enemy as Node3D).global_position - global_position
@@ -834,7 +529,7 @@ func _slash_victims() -> Array:
 	if first.is_empty():
 		return first
 	var center: Vector3 = (first[0] as Node3D).global_position
-	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+	for enemy: Node in _enemies(center, 1.5):
 		if first.size() >= 3:
 			break
 		if enemy != first[0] and enemy is Node3D and enemy.is_alive \
@@ -846,7 +541,7 @@ func _slash_victims() -> Array:
 func _bolt_victims() -> Array:
 	var best: Node3D = null
 	var best_d: float = attack_range * attack_range
-	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+	for enemy: Node in _enemies(global_position, attack_range):
 		if not (enemy is Node3D) or not enemy.is_alive:
 			continue
 		var d: float = ((enemy as Node3D).global_position - global_position).length_squared()
@@ -864,6 +559,8 @@ func _auto_cast(enemies: Array) -> void:
 	for e: Node in enemies:
 		if e is Node3D and (e as Node3D).global_position.distance_squared_to(global_position) < r * r:
 			near += 1
+			if near >= 5:
+				break
 	if near == 0:
 		return
 	for id: String in ability_system.equipped:
@@ -888,6 +585,7 @@ func take_damage(amount: float, source: Variant = null) -> void:
 	if is_dead or _invulnerable_time > 0.0:
 		return
 	var result: Dictionary = stats.receive_damage(amount, _rng.randf())
+	stats.damage_received += float(result.taken)
 	if float(result.reflect) > 0.0 and source is Node and is_instance_valid(source) and source.has_method("take_damage"):
 		source.take_damage(float(result.reflect))
 	if result.blocked:
@@ -1130,6 +828,7 @@ func _apply_model() -> void:
 		# 拆件模型：根节点不显示网格，四肢各自是子节点（PlayerRig 驱动）
 		_mesh.mesh = null
 		_rig = PlayerRig.new()
+		_rig.archetype = character_id
 		_rig.build(_mesh, parts, _surface_materials)
 		return
 	_mesh.mesh = model

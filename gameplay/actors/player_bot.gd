@@ -19,6 +19,32 @@ var _detour_time: float = 0.0
 var _detour_dir: Vector3 = Vector3.ZERO
 
 
+## 保留已经培养的技能，优先补齐流派与进化节点。只用于托管和模拟。
+static func upgrade_index(choices: Array, abilities: AbilitySystem) -> int:
+	var best := 0
+	var score := -1
+	for i in choices.size():
+		var choice: Dictionary = choices[i]
+		var weight := 1
+		match choice.type:
+			"skill_new":
+				weight = 60
+				for path in UpgradeSystem.Builds.PATHS:
+					if (choice.id == path[1] and path[2] in abilities.equipped) or (choice.id == path[2] and path[1] in abilities.equipped):
+						weight = 85
+			"skill_up":
+				weight = 50 + abilities.get_level(choice.id)
+				if abilities.get_level(choice.id) in [2, 4, 7]:
+					weight += 20
+			"passive", "equip_buff": weight = 35
+			"stat_boost": weight = 20
+			"skill_swap": weight = 0
+		if weight > score:
+			best = i
+			score = weight
+	return best
+
+
 func think(player: Node3D, enemies: Array) -> void:
 	_decide(player, enemies)
 	_unstick(player)
@@ -156,8 +182,11 @@ func _decide(player: Node3D, enemies: Array) -> void:
 			player.dodge()
 	elif boss != null:
 		var to_b: Vector3 = (boss.global_position - pos) * Vector3(1, 0, 1)
-		var keep: float = 2.5 if player.attack_kind != "bolt" else 6.0  # 近战贴身，远程保持距离
-		player.move_override = to_b if to_b.length() > keep else to_b.cross(Vector3.UP).normalized()
+		var keep: float = 2.5 if player.attack_kind != "bolt" else 8.0
+		if player.attack_kind == "bolt" and nearest_d < 4.0:
+			player.move_override = (pos - nearest.global_position).normalized() + to_b.cross(Vector3.UP).normalized() * 0.45
+		else:
+			player.move_override = to_b if to_b.length() > keep else to_b.cross(Vector3.UP).normalized()
 	elif nearest != null:
 		var is_melee: bool = player.attack_kind != "bolt"
 		# 近战优先切后排远程 / 治疗者；远程保持按最近敌人风筝

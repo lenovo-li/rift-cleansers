@@ -41,7 +41,7 @@ func cast(ctx: SkillContext) -> Dictionary:
 			# 先推后减速：新星自己不触发碎裂，碎裂留给后续的冰枪/陨石
 			total += ctx.push(t, dir * PUSH, dealt, false)
 		if t.is_alive and t.has_method("apply_slow"):
-			t.apply_slow(slow, 2.5)
+			ctx.slow(t, slow, 2.5)
 	if tier >= 8:
 		var zone: GroundZone = GroundZone.new(ctx.origin, ctx.origin, radius, 10.0 * ctx.damage_mult, 4.0)
 		zone.slow_factor = 0.6

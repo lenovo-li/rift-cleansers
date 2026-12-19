@@ -6,7 +6,7 @@ class_name SaveData extends RefCounted
 
 const DEFAULT_PATH: String = "user://save.json"
 ## 1：初版。2：加 achievements（成就 id -> 解锁日期）和 stats（成就用的累计计数）。
-const VERSION: int = 2
+const VERSION: int = 3 # 独立生存、竞技场和旧版榜单
 const LEADERBOARD_SIZE: int = 10
 
 ## 测试时改成临时文件。
@@ -17,7 +17,7 @@ static var _loaded: bool = false
 
 static func defaults() -> Dictionary:
 	return {"version": VERSION, "runs": 0, "wins": 0, "total_kills": 0, "shards": 0,
-		"leaderboard": [], "talents": {}, "settings": {}, "achievements": {}, "stats": {}}
+		"leaderboard": [], "arena_board": [], "legacy_board": [], "talents": {}, "settings": {}, "achievements": {}, "stats": {}}
 
 
 static func data() -> Dictionary:
@@ -51,6 +51,9 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	if v < 2:
 		d["achievements"] = {}
 		d["stats"] = {}
+	if v < 3:
+		d["legacy_board"] = d.get("leaderboard", [])
+		d["leaderboard"] = []
 	var out: Dictionary = defaults()
 	for key: String in d:
 		if not out.has(key):
@@ -84,10 +87,7 @@ static func reset(p_path: String = DEFAULT_PATH) -> void:
 
 ## 本局得分：击杀 + 等级×20 + 存活秒数；胜利额外 +2000 并按剩余时间加分（越快越高）。
 static func score_of(victory: bool, time_s: float, level: int, kills: int) -> int:
-	var s: float = kills + level * 20 + time_s
-	if victory:
-		s += 2000.0 + maxf(0.0, 600.0 - time_s) * 5.0
-	return int(s)
+	return SpawnDirector.Rules.score(victory, time_s, level, kills, BossArenaConfig.is_arena_mode)
 
 
 ## 本局获得的天赋碎片：每 100 击杀 1 个 + 每 5 级 1 个，胜利 +10。
@@ -108,7 +108,9 @@ static func record_run(char_id: String, map_id: String, victory: bool, time_s: f
 	d.shards = int(d.shards) + shards
 	var entry: Dictionary = {"char": char_id, "map": map_id, "victory": victory, "time": int(time_s),
 		"level": level, "kills": kills, "score": score, "date": Time.get_date_string_from_system()}
-	var board: Array = d.leaderboard
+	entry["mode"] = "arena" if BossArenaConfig.is_arena_mode else "survival"
+	entry["version"] = 2
+	var board: Array = d.arena_board if BossArenaConfig.is_arena_mode else d.leaderboard
 	board.append(entry)
 	board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.score) > int(b.score))
 	var rank: int = board.find(entry) + 1

@@ -36,7 +36,7 @@ var _local_downed: bool = false
 
 
 func _ready() -> void:
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "game_scene")
 	CrashReporter.install(get_tree())
 	Settings.apply()  # 命令行直接开局时菜单没跑过，这里再应用一次
 	Settings.apply_quality(self)  # 地图（子节点）已按主题复制好环境，这里再按画质开关阴影 / 泛光
@@ -155,6 +155,9 @@ func _setup_network() -> void:
 
 
 func _exit_tree() -> void:
+	GameCursor.release()
+	SkillVfx.reset_counters()
+	VfxKit.release()
 	Reactions.on_reaction = Callable()
 	Achievements.on_unlocked = Callable()
 	Enemy.clear_caches()
@@ -198,7 +201,7 @@ func _process(delta: float) -> void:
 	_music_timer -= delta
 	if _music_timer <= 0.0 and _session.is_running:
 		_music_timer = 1.0
-		_music.update_state(_spawner.get_enemy_count(), not _spawner.get_boss_info().is_empty())
+		_music.sample(_player, _spawner.get_boss_info())
 
 
 func _physics_process(delta: float) -> void:
@@ -212,10 +215,12 @@ func _update_revives(delta: float) -> void:
 	for p: Node in get_tree().get_nodes_in_group("players"):
 		if not p.is_dead:
 			continue
-		var helper: bool = not PlayerQuery.alive_in_radius(get_tree(), (p as Node3D).global_position, REVIVE_RADIUS).is_empty()
-		p.revive_progress = clampf(p.revive_progress + (delta if helper else -delta * 0.5) / REVIVE_TIME, 0.0, 1.0)
+		var helpers := PlayerQuery.alive_in_radius(get_tree(), (p as Node3D).global_position, REVIVE_RADIUS).size()
+		var speed := -0.5 if helpers == 0 else 1.0 + 0.5 * (helpers - 1)
+		p.revive_progress = clampf(p.revive_progress + delta * speed / REVIVE_TIME, 0.0, 1.0)
 		if p.revive_progress >= 1.0:
 			p.revive()
+			SfxManager.play(self, "revive")
 			_broadcast_toast("%s 被救起了" % p.display_name)
 
 
@@ -226,7 +231,8 @@ func _on_player_down(p: CharacterBody3D) -> void:
 		_session.end_game("全员倒下（%s 被 %s 击倒）" % [p.display_name, p.last_damage_source] \
 				if PlayerQuery.all(get_tree()).size() > 1 else "被 %s 击倒" % p.last_damage_source, false)
 	else:
-		_broadcast_toast("%s 倒下了！靠近 %d 秒救起" % [p.display_name, int(REVIVE_TIME)])
+		SfxManager.play(self, "down")
+		_broadcast_toast("%s 倒下了！靠近 %d 秒救起，多人协助更快" % [p.display_name, int(REVIVE_TIME)])
 
 
 func _toast_to(slot: int, text: String) -> void:
@@ -256,7 +262,8 @@ func _on_level_up(_new_level: int) -> void:
 			if slot != 0:
 				net.queue_upgrade(slot)
 	if auto_pick_upgrades:
-		_apply_upgrade(UpgradeSystem.roll_choices(_player.ability_system, _player.stats, _rng)[0])
+		var choices := UpgradeSystem.roll_choices(_player.ability_system, _player.stats, _rng)
+		_apply_upgrade(choices[PlayerBot.upgrade_index(choices, _player.ability_system)])
 	else:
 		_upgrade_panel.request()
 
@@ -264,7 +271,7 @@ func _on_level_up(_new_level: int) -> void:
 ## 客户端：主机发来的五个选项。
 func _on_remote_upgrade_choices(choices: Array, remaining: int, can_refresh_count: int) -> void:
 	if auto_pick_upgrades:
-		net.send_action(NetSession.Action.UPGRADE, 0)
+		net.send_action(NetSession.Action.UPGRADE, PlayerBot.upgrade_index(choices, _player.ability_system))
 	else:
 		_upgrade_panel.show_remote(choices, remaining, can_refresh_count)
 
@@ -343,6 +350,7 @@ func _on_reaction(reaction: String, pos: Vector3) -> void:
 
 func _on_game_over(reason: String, victory: bool) -> void:
 	_music.stop()
+	_music.cue(self, "res://assets/audio/music/%s.ogg" % ("victory" if victory else "defeat"), false, -10.0)
 	print("[GameScene] Game Over: %s (victory=%s, level=%d, kills=%d, time=%.0fs)" % [
 		reason, victory, _session.get_player_level(), _spawner.kills, _session.get_game_time()])
 	if net != null:
@@ -356,7 +364,8 @@ func _on_game_over(reason: String, victory: bool) -> void:
 		record = SaveData.record_run(_player.character_id, NetConfig.map_id, victory, _session.get_game_time(),
 				_session.get_player_level(), _spawner.kills, _achievement_context())
 	var can_restart: bool = not NetConfig.is_client()
-	_game_over_panel = GameOverPanel.build(victory, reason, _session, _spawner.kills, can_restart, record)
+	var summary: Dictionary = net.final_summary if NetConfig.is_client() and net != null else _spawner.summary()
+	_game_over_panel = GameOverPanel.build(victory, reason, _session, _spawner.kills, can_restart, record, summary)
 	_game_over_panel.restart_requested.connect(_restart)
 	_game_over_panel.quit_requested.connect(_quit_to_menu)
 	$UI.add_child(_game_over_panel)

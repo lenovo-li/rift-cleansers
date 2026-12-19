@@ -275,7 +275,12 @@ func add_shield(amount: float) -> void:
 	shield = minf(MAX_SHIELD, shield + amount)
 
 
+var recovered := 0.0
+var damage_received := 0.0
+
+
 func heal(amount: float) -> void:
+	recovered += maxf(0, minf(amount, max_health - health))
 	health = minf(max_health, health + amount)
 
 

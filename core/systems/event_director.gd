@@ -39,8 +39,13 @@ func initialize(map_id: String, session: GameSession, loot: Node3D, spawner: Nod
 	_session = session
 	_loot = loot
 	_spawner = spawner
-	_rng.randomize()
+	GameSession.seed_stream(_rng, "event_director")
 	events = (MapCatalog.get_def(map_id).get("events", []) as Array).duplicate()
+	# 中后期每波中段各触发一项，避免与首领出生重叠；本局不重复。
+	var extra := [Kind.METEOR_RAIN, Kind.HEALING_FOUNTAIN, Kind.CURSED_ALTAR]
+	for time in [610.0, 795.0, 975.0]:
+		var kind: int = extra.pop_at(_rng.randi_range(0, extra.size() - 1))
+		events.append({"kind": kind, "time": time, "offset": Vector3(3, 0, 2)})
 	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.time) < float(b.time))
 
 
@@ -85,7 +90,7 @@ func trigger(ev: Dictionary) -> void:
 		Kind.METEOR_RAIN:
 			# 流星雨：多个预警圈随机落下
 			for i in 8:
-				var offset: Vector3 = Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+				var offset: Vector3 = Vector3(_rng.randf_range(-8, 8), 0, _rng.randf_range(-8, 8))
 				var meteor_pos: Vector3 = pos + offset
 				_spawn_blast(meteor_pos, 2.5, 1.2 + i * 0.15, 40.0, COLORS[kind])
 		Kind.HEALING_FOUNTAIN:
@@ -94,15 +99,14 @@ func trigger(ev: Dictionary) -> void:
 		Kind.CURSED_ALTAR:
 			# 诅咒祭坛：生成精英守卫 + 宝箱
 			var count: int = 2
+			var guards := {"remaining": count}
 			var t: float = _session.get_game_time()
 			for i in count:
 				var id: String = SpawnDirector.pick_enemy_type(t, _rng.randf(), _map_id)
 				var mod: String = SpawnDirector.ELITE_MODS[_rng.randi() % SpawnDirector.ELITE_MODS.size()]
 				var a: float = TAU * i / float(count)
-				_spawner.spawn_enemy(id, [mod], pos + Vector3(cos(a), 0, sin(a)) * 3.0, 0.0)
-			# 击败后掉落装备
-			await get_tree().create_timer(2.0).timeout
-			_loot.drop_equipment(pos)
+				var guard: Enemy = _spawner.spawn_enemy(id, [mod], pos + Vector3(cos(a), 0, sin(a)) * 3.0, 0.0)
+				guard.died.connect(_guard_defeated.bind(guards, pos), CONNECT_ONE_SHOT)
 	# 从天而降的光柱 + 地面法阵，远处也能看到事件位置（经 SkillVfx 录制，联机客户端同样可见）
 	SkillVfx.pillar(parent, pos, 0.9, 14.0, Color(COLORS[kind], 0.85))
 	SkillVfx.rune(parent, pos, 2.5, Color(COLORS[kind], 0.9), "flash", 2.5, "glow_ring")
@@ -111,37 +115,40 @@ func trigger(ev: Dictionary) -> void:
 	print("[Event] %s t=%.0f at %s" % [Kind.keys()[kind], _session.get_game_time(), pos])
 
 
+func _guard_defeated(_enemy: Enemy, guards: Dictionary, pos: Vector3) -> void:
+	guards.remaining -= 1
+	if guards.remaining == 0 and _session.is_running:
+		_loot.drop_equipment(pos)
+		event_triggered.emit(Kind.CURSED_ALTAR, "守卫已倒下，祭坛装备已解锁！")
+
+
 ## 生成预警爆炸圈（流星雨事件用）
 func _spawn_blast(pos: Vector3, radius: float, fuse: float, damage: float, color: Color) -> void:
 	var BlastScript: Script = preload("res://gameplay/actors/delayed_blast.gd")
 	var b: Node3D = BlastScript.new()
 	b.setup(radius, damage, fuse, "流星")
 	b.color = color
-	get_tree().current_scene.add_child(b)
+	get_parent().add_child(b)
 	b.global_position = Vector3(pos.x, 0.0, pos.z)
 	SkillVfx.record(["blast", b.global_position, radius, fuse, color])
 
 
 ## 生成治疗区域（治愈之泉事件用）
 func _spawn_healing_zone(pos: Vector3, radius: float, heal_per_sec: float, duration: float) -> void:
-	var zone: Node3D = Node3D.new()
-	zone.global_position = pos
-	get_tree().current_scene.add_child(zone)
-
 	# 视觉特效
-	SkillVfx.pulse_ring(get_tree().current_scene, pos, radius, Color(0.4, 1.0, 0.6, 0.5), duration)
+	SkillVfx.pulse_ring(get_parent(), pos, radius, Color(0.4, 1.0, 0.6, 0.5), duration)
 
 	# 治疗逻辑
 	var timer: float = 0.0
 	var heal_interval: float = 0.5
 	while timer < duration:
-		await get_tree().create_timer(heal_interval).timeout
+		await get_tree().create_timer(heal_interval, false).timeout
+		if not _session.is_running:
+			return
 		timer += heal_interval
 		for player: Node3D in PlayerQuery.alive(get_tree()):
 			if player.global_position.distance_to(pos) <= radius:
 				var stats: CharacterStats = player.stats
 				if stats:
 					stats.heal(heal_per_sec * heal_interval)
-					SkillVfx.burst(get_tree().current_scene, "magic", player.global_position + Vector3(0, 1.0, 0), 0.8, Color(0.4, 1.0, 0.6))
-
-	zone.queue_free()
+					SkillVfx.burst(get_parent(), "star", player.global_position + Vector3(0, 1.0, 0), 0.8, Color(0.4, 1.0, 0.6))

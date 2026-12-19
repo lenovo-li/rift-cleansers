@@ -4,7 +4,7 @@ extends SceneTree
 var _session: GameSession = null
 var _spawner: Node3D = null
 var _arena: Node = null
-var _start_time: float = 0.0
+var _elapsed := 0.0
 var _last_report: float = 0.0
 const TEST_DURATION: float = 20.0
 
@@ -13,14 +13,16 @@ func _initialize() -> void:
 	NetConfig.character_id = "iron_guard"
 	NetConfig.map_id = "ashen_city"
 	print("[arena_test] Boss 竞技场测试启动")
-	change_scene_to_file("res://scenes/game_scene.tscn")
+	var game := preload("res://scenes/game_scene.tscn").instantiate()
+	game.auto_pick_upgrades = true
+	game.record_runs = false
+	root.add_child(game)
 
 func _process(delta: float) -> bool:
 	if _session == null:
 		_session = root.find_child("GameSession", true, false) as GameSession
 		if _session == null:
 			return false
-		_start_time = Time.get_ticks_msec() / 1000.0
 	
 	if _spawner == null:
 		_spawner = root.find_child("EnemySpawner", true, false) as Node3D
@@ -30,16 +32,15 @@ func _process(delta: float) -> bool:
 		if _arena != null:
 			print("[arena_test] ✓ Boss 竞技场控制器已初始化")
 	
-	var elapsed: float = Time.get_ticks_msec() / 1000.0 - _start_time
+	_elapsed += delta
+	var elapsed := _elapsed
 	
 	if elapsed - _last_report >= 5.0:
 		_report_status()
 		_last_report = elapsed
 	
 	if elapsed >= TEST_DURATION:
-		_report_final()
-		quit(0)
-		return true
+		quit(0 if _report_final() else 1)
 	
 	return false
 
@@ -55,15 +56,15 @@ func _report_status() -> void:
 		game_time, stats.get("bosses_killed", 0), stats.get("bosses_alive", 0),
 		stats.get("minions_spawned", 0), stats.get("next_boss_in", 0.0)])
 
-func _report_final() -> void:
+func _report_final() -> bool:
 	print("\n[arena_test] ========== 测试结果 ==========")
 	if _arena == null:
 		print("[arena_test] ❌ FAIL: Boss 竞技场未初始化")
-		return
+		return false
 	var mode: Node = _arena.get("arena_mode")
 	if mode == null:
 		print("[arena_test] ❌ FAIL: arena_mode为空")
-		return
+		return false
 	var stats: Dictionary = mode.get_stats()
 	var boss_count: int = stats.get("boss_spawn_count", 0)
 	var bosses_killed: int = stats.get("bosses_killed", 0)
@@ -96,3 +97,4 @@ func _report_final() -> void:
 	if passed:
 		print("[arena_test] ✅ PASS: Boss竞技场基础功能正常")
 	print("[arena_test] =====================================\n")
+	return passed

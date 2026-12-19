@@ -14,6 +14,9 @@ var _single_btn: Button
 var _backdrop := ShaderMaterial.new()
 var _preview: SubViewportContainer
 var _guide: Label
+var _hero_name: Label
+var _foot: Label
+var _objective: Label
 var _arena := false
 var _transport := 0
 var _modes: Array[Button] = []
@@ -35,46 +38,54 @@ func _ready() -> void:
 	bg.color = Color(0.08, 0.09, 0.12)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.shader = preload("res://presentation/shaders/menu_rift.gdshader")
+	_backdrop.set_shader_parameter("art", preload("res://assets/ui/rift_citadel.png"))
 	bg.material = _backdrop
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	_preview = preload("res://ui/menu_preview.gd").new()
 	add_child(_preview)
 	_preview.size = Vector2(480, 560)
-	_guide = Label.new()
-	add_child(_guide)
-	_guide.size = Vector2(410, 460)
-	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_guide.add_theme_font_size_override("font_size", 21)
-	_guide.add_theme_color_override("font_color", Color("d2dfed"))
+	_hero_name = _caption(self, "", 52, Color("ffdfa0"), true)
+	_guide = _caption(self, "", 20, Color("fff0d6"))
+	_foot = _caption(self, "", 17, Color("c5d0d6"))
+	for l in [_hero_name, _guide, _foot]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_shadow_color", Color.BLACK)
+		l.add_theme_constant_override("shadow_outline_size", 5)
 	resized.connect(_layout_sides)
 	_layout_sides()
-	var box: VBoxContainer = VBoxContainer.new()
-	box.anchor_left = 0.5
-	box.anchor_right = 0.5
+	var box := VBoxContainer.new()
+	box.anchor_left = 0.043
+	box.anchor_right = 0.043
 	box.anchor_top = 0.5
 	box.anchor_bottom = 0.5
-	box.offset_left = -320
-	box.offset_right = 320
+	box.offset_right = 570
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 12)
 	add_child(box)
-	var title: Label = Label.new()
-	title.text = "裂界清扫者"
-	title.add_theme_font_size_override("font_size", 48)  # 像素字体取 12 的倍数最清晰
+	var title := _caption(box, "裂界清扫者", 88, Color("ffdfaa"), true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	var mark := _caption(box, "——   ◆    R I F T    C L E A N S E R S    ◆   ——", 19, Color("cea56c"))
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.custom_minimum_size.y = 50
 	_modes = _selector(box, ["生存挑战", "首领竞技场"], _select_mode)
+	_objective = _caption(box, "", 18, Color("c1cbd0"))
+	_objective.custom_minimum_size.y = 38
+	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var char_row: HBoxContainer = HBoxContainer.new()
 	char_row.add_theme_constant_override("separation", 8)
 	box.add_child(char_row)
 	var char_label: Label = Label.new()
 	char_label.text = "角色"
-	char_label.custom_minimum_size.x = 80
+	char_label.custom_minimum_size.x = 56
+	char_label.add_theme_color_override("font_color", Color("d4b47d"))
+	char_label.add_theme_font_size_override("font_size",19)
 	char_row.add_child(char_label)
 	for id: String in CharacterCatalog.ids():
 		var btn: Button = Button.new()
 		btn.text = CharacterCatalog.get_def(id).name
-		btn.custom_minimum_size = Vector2(110, 46)
+		btn.custom_minimum_size = Vector2(112, 55)
+		btn.add_theme_font_size_override("font_size", 19)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_on_char_select.bind(id))
 		char_row.add_child(btn)
@@ -84,12 +95,15 @@ func _ready() -> void:
 	box.add_child(map_row)
 	var map_label: Label = Label.new()
 	map_label.text = "地图"
-	map_label.custom_minimum_size.x = 80
+	map_label.custom_minimum_size.x = 56
+	map_label.add_theme_color_override("font_color", Color("d4b47d"))
+	map_label.add_theme_font_size_override("font_size",19)
 	map_row.add_child(map_label)
 	for id: String in MapCatalog.ids():
 		var btn: Button = Button.new()
 		btn.text = MapCatalog.get_def(id).name
-		btn.custom_minimum_size = Vector2(110, 46)
+		btn.custom_minimum_size = Vector2(112, 55)
+		btn.add_theme_font_size_override("font_size", 19)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.tooltip_text = MapCatalog.get_def(id).desc
 		btn.pressed.connect(_on_map_select.bind(id))
@@ -97,10 +111,13 @@ func _ready() -> void:
 		_map_buttons.append(btn)
 	_desc = Label.new()
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.add_theme_font_size_override("font_size", 16)
+	_desc.add_theme_font_size_override("font_size", 17)
+	_desc.add_theme_color_override("font_color", Color("bfced6"))
+	_desc.custom_minimum_size.y = 48
 	box.add_child(_desc)
 	_connections = _selector(box, ["单人", "P2P 联机", "局域网"], _select_connection)
 	_single_btn = _button(box, "开始挑战", _start_single)
+	_primary(_single_btn)
 	_network = VBoxContainer.new()
 	_network.add_theme_constant_override("separation", 8)
 	box.add_child(_network)
@@ -110,7 +127,9 @@ func _ready() -> void:
 	var room := HBoxContainer.new()
 	room.add_theme_constant_override("separation", 8)
 	_network.add_child(room)
-	_button(room, "创建房间", _create_room).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var host := _button(room, "创建房间", _create_room)
+	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_primary(host)
 	_button(room, "加入房间", _join_room).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var extra_row: HBoxContainer = HBoxContainer.new()
 	extra_row.add_theme_constant_override("separation", 8)
@@ -119,11 +138,14 @@ func _ready() -> void:
 			["排行榜", _show_leaderboard],
 			["成就", func() -> void: add_child(AchievementsPanel.new())],
 			["设置", func() -> void: add_child(SettingsPanel.new())],
-			["关于", func() -> void: add_child(LicensesPanel.new())]]:
+			["关于", func() -> void: add_child(LicensesPanel.new())],
+			["退出", func() -> void: get_tree().quit()]]:
 		var b: Button = _button(extra_row, pair[0], pair[1])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 18)
-	_button(box, "退出", func() -> void: get_tree().quit())
+		b.custom_minimum_size.y = 40
+		b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		b.add_theme_color_override("font_color", Color("d7c29e"))
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -181,11 +203,38 @@ func _read_common() -> void:
 		NetConfig.reconnect_token = NetConfig.generate_token()
 
 
+func _caption(parent: Node, caption: String, px: int, color: Color, ornate := false) -> Label:
+	var label := Label.new()
+	label.text = caption
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_color_override("font_color", color)
+	if ornate:
+		label.add_theme_font_override("font", UiTheme.face(["KaiTi", "STKaiti", "Noto Serif CJK SC", "SimSun"], true))
+	parent.add_child(label)
+	return label
+
+
+func _primary(btn: Button) -> void:
+	btn.custom_minimum_size.y = 68
+	btn.add_theme_font_size_override("font_size", 26)
+	for state in ["normal","hover","pressed"]:
+		var style := UiTheme.frame(Color("d5aa68") if state == "normal" else Color("f1c987"),Color("ffe1a2"),8)
+		style.set_border_width_all(2)
+		btn.add_theme_stylebox_override(state,style)
+	for suffix in ["", "_hover", "_pressed", "_focus"]:
+		btn.add_theme_color_override("font%s_color" % suffix,Color("221708"))
+
+
 func _layout_sides() -> void:
-	_preview.position = size * Vector2(0.157, 0.48) - _preview.size / 2.0
-	_guide.position = size * Vector2(0.84, 0.5) - _guide.size / 2.0
-	_preview.visible = size.x >= 1600
-	_guide.visible = size.x >= 1600
+	var center := size * Vector2(0.748, 0.745)
+	_preview.position = center - Vector2(240, 505)
+	_hero_name.position = center + Vector2(-360, 50)
+	_hero_name.size = Vector2(720, 68)
+	_guide.position = center + Vector2(-390, 130)
+	_guide.size = Vector2(780, 44)
+	_foot.position = Vector2(center.x-420, size.y-58)
+	_foot.size = Vector2(840, 40)
 
 
 func _on_char_select(id: String) -> void:
@@ -215,16 +264,13 @@ func _highlight(buttons: Array[Button], index: int) -> void:
 		var b := buttons[i]
 		if not b.has_meta("caption"):
 			b.set_meta("caption", b.text)
-		b.text = ("✓ " if i == index else "") + str(b.get_meta("caption"))
+		b.text = ("◆ " if i == index else "") + str(b.get_meta("caption"))
 		if i == index:
-			var active := StyleBoxFlat.new()
-			active.bg_color = Color("174353")
-			active.border_color = Color("78e0cd")
-			active.set_border_width_all(2)
-			active.set_corner_radius_all(6)
+			var active := UiTheme.frame(Color("48341fe8"),Color("eac488"),5)
+			active.border_width_bottom = 3
 			for state in ["normal", "hover", "pressed"]:
 				b.add_theme_stylebox_override(state, active)
-			b.add_theme_color_override("font_color", Color("baffea"))
+			b.add_theme_color_override("font_color", Color("ffe1a0"))
 		else:
 			for state in ["normal", "hover", "pressed"]:
 				b.remove_theme_stylebox_override(state)
@@ -234,7 +280,7 @@ func _highlight(buttons: Array[Button], index: int) -> void:
 func _select_mode(index: int) -> void:
 	_arena = index == 1
 	_highlight(_modes, index)
-	_single_btn.text = "进入首领竞技场" if _arena else "开始生存挑战"
+	_single_btn.text = "进入竞技场" if _arena else "开始生存挑战"
 	_update_char_buttons()
 
 
@@ -262,18 +308,26 @@ func _update_char_buttons() -> void:
 	for path: Array in UpgradeSystem.Builds.PATHS:
 		if path[1] in CharacterCatalog.get_def(NetConfig.character_id).skills:
 			paths.append("%s  ·  %s + %s" % [path[0], SkillFactory.display_name(path[1]), SkillFactory.display_name(path[2])])
-	var goal := "生存 15 分钟或击败 8 位首领即可获胜。" if _arena else "每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。"
+	var goal := "生存 15 分钟或击败 8 位首领即可获胜。" if _arena else "每 3 分钟迎战一位首领，击败六位首领即可撤离。"
 	var move := ""
 	for action in ["move_up", "move_left", "move_down", "move_right"]:
 		move += Settings.key_name(Settings.key_of(action))
 	var controls := "移动  左摇杆    闪避  A\n自动施法  Back    菜单  Start" if Settings.using_pad() else \
 			"移动  %s    闪避  %s\n自动施法  T    升级  1–9 / 0" % [move, Settings.dash_label()]
-	_guide.text = "行动简报   /   %s\n\n%s\n\n%s\n\n推荐搭配\n\n%s" % [map.name, goal, controls, "\n\n".join(paths)]
+	var hero := CharacterCatalog.get_def(NetConfig.character_id)
+	_objective.text = goal
+	_hero_name.text = hero.name
+	_guide.text = "%s    ◆    生命 %d    ◆    %s  /  %s" % [str(hero.desc).get_slice("：",0),hero.max_health,
+			SkillFactory.display_name(hero.starting[0]), SkillFactory.display_name(hero.starting[1])]
+	_foot.text = controls.replace("\n","       ")
+	_preview.tooltip_text = str(hero.desc)
+	for i in _char_buttons.size():
+		_char_buttons[i].tooltip_text = CharacterCatalog.get_def(CharacterCatalog.ids()[i]).desc
 	_highlight(_char_buttons, CharacterCatalog.ids().find(NetConfig.character_id))
 	_highlight(_map_buttons, MapCatalog.ids().find(NetConfig.map_id))
 	if _desc != null:
-		_desc.text = "%s\n%s：%s" % [CharacterCatalog.get_def(NetConfig.character_id).desc,
-				MapCatalog.get_def(NetConfig.map_id).name, MapCatalog.get_def(NetConfig.map_id).desc]
+		_desc.text = "%s  ·  %s" % [map.name, map.desc]
+		_desc.tooltip_text = "推荐搭配\n" + "\n".join(paths)
 
 
 func _start_single() -> void:

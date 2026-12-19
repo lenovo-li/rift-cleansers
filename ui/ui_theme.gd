@@ -1,23 +1,47 @@
 class_name UiTheme extends RefCounted
-## 全局 UI 主题：main_theme.tres（九宫格按钮/面板）+ Fusion Pixel 12px 中文像素字体。
-## 像素字体需要关闭抗锯齿和微调才清晰；.import 文件不进版本库，所以在这里用代码设置，不依赖导入选项。
-
+## 系统字体按可用性回退。项目自带中文字库用于缺少系统字体的设备。
 const THEME_PATH: String = "res://assets/ui/main_theme.tres"
 
 static var _theme: Theme = null
 static var _sound_hook_installed: bool = false
 
 
+static func face(names: PackedStringArray, bold := false) -> Font:
+	var font := SystemFont.new()
+	font.font_names = names
+	font.font_weight = 700 if bold else 400
+	font.fallbacks = [preload("res://assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf")]
+	return font
+
+
+static func frame(fill: Color, stroke: Color, margin := 0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = stroke
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	if margin > 0:
+		style.set_content_margin_all(margin)
+	return style
+
+
 static func get_theme() -> Theme:
 	if _theme == null:
 		_theme = load(THEME_PATH) as Theme
-		var font: FontFile = _theme.default_font as FontFile
-		if font != null:
-			font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-			font.hinting = TextServer.HINTING_NONE
-			font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-			font.multichannel_signed_distance_field = false
-			font.allow_system_fallback = true  # 字库里没有的字（极少数生僻字、表情）退回系统字体
+		_theme.default_font = face(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
+		_theme.set_color("font_color", "Label", Color("eae6dc"))
+		_theme.set_color("font_color", "Button", Color("e3ded1"))
+		_theme.set_color("font_hover_color", "Button", Color("ffdfa4"))
+		_theme.set_color("font_focus_color", "Button", Color("ffdfaa"))
+		_theme.set_color("font_pressed_color", "Button", Color("fff0c9"))
+		_theme.set_stylebox("normal", "Button", frame(Color("101a23e3"), Color("766447"), 5))
+		_theme.set_stylebox("hover", "Button", frame(Color("383022"), Color("eabb76"), 5))
+		_theme.set_stylebox("pressed", "Button", frame(Color("604325"), Color("ffda91"), 5))
+		_theme.set_stylebox("focus", "Button", frame(Color.TRANSPARENT, Color("edc483")))
+		_theme.set_stylebox("disabled", "Button", frame(Color("111720c4"), Color("44444b"), 5))
+		for type in ["Panel", "PanelContainer"]:
+			_theme.set_stylebox("panel", type, frame(Color("0c141ef7"), Color("9a8052"), 8))
+		_theme.set_stylebox("normal", "LineEdit", frame(Color("080e17"), Color("54515a"), 7))
 	return _theme
 
 

@@ -43,3 +43,15 @@ func test_skeletal_hierarchy_and_interruptions() -> String:
 		if not valid or rig.is_playing():
 			return "incorrect skeleton or interrupted action: " + id
 	return ""
+
+
+func test_charge_lane_and_phase_markers() -> String:
+	var lane := preload("res://presentation/charge_lane.gd").new(16)
+	lane.remaining(0.25)
+	var valid := (lane.mesh as PlaneMesh).size == Vector2(5, 21)
+	lane.free()
+	if not valid:
+		return "冲锋预警没有覆盖首尾半圆"
+	if Boss.phase_for_ratio(0.6) != 2 or Boss.phase_for_ratio(0.3) != 3:
+		return "血条刻度和阶段切换阈值不同步"
+	return ""

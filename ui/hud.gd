@@ -33,7 +33,10 @@ var _stats_label: Label  # 敌人数常驻
 var _items_label: RichTextLabel
 var _items_expanded: bool = false  # Tab 展开装备栏
 var _skill_panels: Array[Dictionary] = []
-var _boss_box: VBoxContainer
+var _boss_box: PanelContainer
+var _boss_hint: Label
+var _boss_phase := -1
+var _boss_reveal: Tween
 var _boss_bar: ProgressBar
 var _boss_label: Label
 var _boss_indicator: Control  # Boss 屏幕外箭头指示器
@@ -223,14 +226,26 @@ func _build_skill_bar() -> void:
 
 
 func _build_boss_bar() -> void:
-	_boss_box = VBoxContainer.new()
-	_place(_boss_box, Vector4(0.5, 0, 0.5, 0), Vector4(-350, 70, 350, 130))
+	_boss_box = PanelContainer.new()
+	_place(_boss_box, Vector4(0.5, 0, 0.5, 0), Vector4(-372, 24, 372, 135))
+	_boss_box.add_theme_stylebox_override("panel", UiTheme.frame(Color("090d16ed"), Color("b79056"), 12))
+	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_boss_box)
-	_boss_label = _label(_boss_box, 20)
+	var column := VBoxContainer.new()
+	_boss_box.add_child(column)
+	_boss_label = _label(column, 24)
 	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_label.custom_minimum_size = Vector2(700, 0)
-	_boss_bar = _bar(_boss_box, Color(0.7, 0.05, 0.15), 18.0)
-	_boss_bar.custom_minimum_size = Vector2(700, 18)
+	_boss_label.add_theme_color_override("font_color", Color("ffe2a4"))
+	_boss_bar = _bar(column, Color("b92440"), 15.0)
+	_boss_bar.step = 0.0
+	for point: float in [0.3, 0.6]:
+		var marker := ColorRect.new()
+		marker.color = Color("ffdc8d")
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boss_bar.add_child(marker)
+		_place(marker, Vector4(point, 0, point, 1), Vector4(-2, -2, 2, 2))
+	_boss_hint = _label(column, 18)
+	_boss_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_box.visible = false
 
 	# Boss 屏幕外箭头指示器
@@ -456,10 +471,16 @@ func _update_boss() -> void:
 	_boss_box.visible = not info.is_empty()
 	if _boss_box.visible:
 		var entity: int = info.get("entity", info.get("index", 0))
-		if entity != _boss_entity:
+		var changed := entity != _boss_entity
+		if changed:
 			_boss_entity = entity
 			on_boss_spawned()
-		_boss_label.text = "%s  阶段 %d" % [info.name, info.phase]
+		if changed or info.phase != _boss_phase:
+			_boss_phase = info.phase
+			_reveal_boss(info)
+		var ratio := clampf(float(info.hp) / maxf(1.0, float(info.max_hp)), 0, 1)
+		_boss_label.text = "◆   %s     ·     %s      %d%%   ◆" % [info.name,
+				["Ⅰ", "Ⅱ", "Ⅲ"][clampi(_boss_phase - 1, 0, 2)], ceili(ratio * 100)]
 		_boss_bar.max_value = info.max_hp
 		_boss_bar.value = info.hp
 		# 更新 Boss 位置
@@ -468,6 +489,39 @@ func _update_boss() -> void:
 	else:
 		_boss_entity = -1
 		_boss_position = Vector3.ZERO
+
+
+func _reveal_boss(info: Dictionary) -> void:
+	var variant: String = info.get("variant", "corrupted_knight")
+	var palette: Array = preload("res://presentation/boss_cue.gd").PALETTES.get(variant, [Color("ff5050")])
+	var tint: Color = palette[0]
+	var hint := Boss.phase_hint(variant, _boss_phase)
+	if hint.is_empty():
+		hint = "首领降临    ·    " + str({
+			"corrupted_knight": "与骑士保持距离，优先清理援军",
+			"frost_lich": "从扇形冰弹的间隙穿过",
+			"sand_colossus": "避开巨像脚下的震地范围",
+			"rotwood_treant": "横向移动，躲开连续根刺",
+			"ember_tyrant": "避开火球弹道",
+			"void_reaper": "留意脚下的虚空裂隙",
+		}.get(variant, "留意阶段变化"))
+	_boss_hint.text = hint
+	_boss_hint.add_theme_color_override("font_color", tint.lightened(0.36))
+	var fill := _boss_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	fill.bg_color = tint.darkened(0.21)
+	if _boss_reveal and _boss_reveal.is_valid():
+		_boss_reveal.kill()
+	_boss_reveal = _boss_box.create_tween()
+	_boss_hint.visible = true
+	_boss_box.size.y = 0.0
+	_boss_hint.modulate.a = 1.0
+	_boss_box.modulate = Color(1.6, 1.36, 1.13)
+	_boss_reveal.tween_property(_boss_box, "modulate", Color.WHITE, 0.42)
+	_boss_reveal.tween_interval(3.5)
+	_boss_reveal.tween_property(_boss_hint, "modulate:a", 0.0, 0.42)
+	_boss_reveal.tween_callback(func() -> void:
+		_boss_hint.hide()
+		_boss_box.size.y = 0.0)
 
 
 ## Boss 屏幕外箭头指示器：Boss 出现后 10 秒内，如果 Boss 不在屏幕内，在屏幕边缘显示指向 Boss 的箭头

@@ -14,7 +14,9 @@ const SUMMON_INTERVAL: float = 12.0
 const SUMMON_WAVES: int = 4
 const SUMMON_SIZE: int = 5
 const CHARGE_INTERVAL: float = 6.0
-const CHARGE_WINDUP: float = 1.0
+const Lane := preload("res://presentation/charge_lane.gd")
+const Cue := preload("res://presentation/boss_cue.gd")
+const CHARGE_WINDUP: float = Lane.WINDUP
 const CHARGE_SPEED: float = 26.0
 const ELITE_INTERVAL: float = 5.0
 const BlastSceneScript: GDScript = preload("res://gameplay/actors/delayed_blast.gd")
@@ -62,7 +64,7 @@ var _charge_time: float = 0.0
 var _charge_dir: Vector3 = Vector3.ZERO
 var _charge_hit: bool = false
 var _elite_timer: float = ELITE_INTERVAL
-var _telegraph: MeshInstance3D = null
+var _telegraph: Lane = null
 ## 通用技能计时器：a = 主技能，b = 2 阶段技能，c = 3 阶段技能 / 爆裂词缀
 var _timer_a: float = 3.0
 var _timer_b: float = 5.0
@@ -112,7 +114,7 @@ func move_speed() -> float:
 
 func _behavior_velocity(delta: float, dir: Vector3, dist: float) -> Vector3:
 	var new_phase: int = phase_for_ratio(health_ratio())
-	if new_phase != phase:
+	if new_phase > phase:
 		phase = new_phase
 		phase_changed.emit(phase)
 		_phase_transition_vfx(new_phase)
@@ -189,12 +191,13 @@ func _charge(delta: float, dir: Vector3) -> Variant:
 				return null
 			_charge_state = 1
 			_charge_time = CHARGE_WINDUP
-			_charge_dir = dir
+			_charge_dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector3.FORWARD
 			_show_telegraph(true)
 			play_attack(EnemyAnimator.Kind.WINDUP, CHARGE_WINDUP)
 			return Vector3.ZERO
 		1:
 			_charge_time -= delta
+			_telegraph.remaining(_charge_time)
 			if _charge_time > 0.0:
 				return Vector3.ZERO
 			_charge_state = 2
@@ -205,7 +208,7 @@ func _charge(delta: float, dir: Vector3) -> Variant:
 		_:
 			_charge_time -= delta
 			if not _charge_hit:
-				for p: Node3D in PlayerQuery.alive_in_radius(get_tree(), global_position, 2.5):
+				for p: Node3D in PlayerQuery.alive_in_radius(get_tree(), global_position, Lane.RADIUS):
 					_charge_hit = true
 					p.take_damage(def.special_value * damage_mult, self)
 			if _charge_time <= 0.0:
@@ -340,23 +343,17 @@ func _zones_on_players(count: int, radius: float, slow: float, dps: float, durat
 
 
 func _show_telegraph(visible_now: bool) -> void:
+	if not visible_now:
+		if _telegraph:
+			_telegraph.hide()
+		return
 	if _telegraph == null:
-		_telegraph = MeshInstance3D.new()
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(2.0, 0.05, def.special_range)
-		_telegraph.mesh = box
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.albedo_color = Color(1, 0.1, 0.1, 0.45)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_telegraph.material_override = mat
-		_telegraph.top_level = true
+		_telegraph = Lane.new(def.special_range)
 		add_child(_telegraph)
-	_telegraph.visible = visible_now
-	if visible_now:
-		var center: Vector3 = global_position + _charge_dir * def.special_range * 0.5
-		_telegraph.global_transform = Transform3D(Basis.looking_at(_charge_dir, Vector3.UP), Vector3(center.x, 0.05, center.z))
-		SkillVfx.record(["telegraph", center, _charge_dir, def.special_range, CHARGE_WINDUP])
+	var center := global_position + _charge_dir * def.special_range * 0.5
+	_telegraph.place(center, _charge_dir)
+	_telegraph.remaining(_charge_time)
+	SkillVfx.record(["telegraph", center, _charge_dir, def.special_range, CHARGE_WINDUP])
 
 
 ## 冲锋预警中（或正在冲锋）时返回 {origin, dir, length}，否则空字典（机器人横移躲避用）。
@@ -373,6 +370,8 @@ func apply_knockback(impulse: Vector3) -> void:
 
 
 func die() -> void:
+	if is_alive:
+		Cue.play(effects_parent, global_position, variant, 0)
 	if _telegraph != null:
 		_telegraph.visible = false
 	super.die()
@@ -380,42 +379,12 @@ func die() -> void:
 
 ## Boss 阶段转换特效：冲击波、粒子爆发、震屏
 func _phase_transition_vfx(new_phase: int) -> void:
-	var pos: Vector3 = global_position
-	var color: Color = def.color
-
-	# 根据 Boss 变体调整颜色
-	match variant:
-		"frost_lich": color = Color(0.4, 0.8, 1.0)
-		"ember_tyrant": color = Color(1.0, 0.4, 0.1)
-		"void_reaper": color = Color(0.5, 0.1, 0.7)
-		"rotwood_treant": color = Color(0.5, 0.8, 0.3)
-
-	# 阶段 2：中等强度转换
-	if new_phase == 2:
-		SkillVfx.shockwave(effects_parent, pos, 8.0, Color(color, 0.9), 0.6)
-		SkillVfx.burst(effects_parent, "magic", pos + Vector3(0, 1.5, 0), 2.0, color)
-		SkillVfx.pulse_ring(effects_parent, pos, 10.0, Color(color, 0.7), 0.5)
-		SkillVfx.shake(get_tree(), 0.25)
-		# 短暂无敌帧
-		set_physics_process(false)
-		await get_tree().create_timer(0.3).timeout
-		set_physics_process(true)
-
-	# 阶段 3：超强转换特效
-	elif new_phase == 3:
-		SkillVfx.shockwave(effects_parent, pos, 12.0, Color(color, 1.0), 0.8)
-		SkillVfx.burst(effects_parent, "star", pos + Vector3(0, 2.0, 0), 2.5, color)
-		SkillVfx.pulse_ring(effects_parent, pos, 15.0, Color(color, 0.9), 0.6)
-		SkillVfx.rune(effects_parent, pos, 10.0, Color(color, 0.8), "expand", 0.8, "rune_circle")
-		# 环形冲击波
-		for i in 12:
-			var angle: float = i * TAU / 12.0
-			var offset: Vector3 = Vector3(cos(angle), 0, sin(angle)) * 6.0
-			SkillVfx.burst(effects_parent, "magic", pos + offset, 1.0, color)
-		SkillVfx.shake(get_tree(), 0.4)
-		# 更长的无敌帧
-		set_physics_process(false)
-		await get_tree().create_timer(0.5).timeout
+	Cue.play(effects_parent, global_position, variant, new_phase)
+	SkillVfx.shake(get_tree(), 0.23 if new_phase == 2 else 0.37)
+	# Retain the original recovery time. Presentation never holds the combat clock.
+	set_physics_process(false)
+	await get_tree().create_timer(0.3 if new_phase == 2 else 0.5, false).timeout
+	if is_alive and is_inside_tree():
 		set_physics_process(true)
 
 

@@ -105,15 +105,10 @@ func _process(delta: float) -> void:
 
 ## Boss 冲锋预警（主机录下的 telegraph 事件）。
 func show_telegraph(center: Vector3, dir: Vector3, length: float, duration: float) -> void:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(2.0, 0.05, length)
-	mi.mesh = box
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(1, 0.1, 0.1, 0.45)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	add_child(mi)
-	mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(center.x, 0.05, center.z))
-	get_tree().create_timer(duration).timeout.connect(mi.queue_free)
+	var lane := preload("res://presentation/charge_lane.gd").new(length)
+	add_child(lane)
+	lane.place(center, dir)
+	lane.remaining(duration)
+	var tw := lane.create_tween()
+	tw.tween_method(lane.remaining, duration, 0.0, duration)
+	tw.tween_callback(lane.queue_free)

@@ -293,13 +293,11 @@ func _on_boss_spawned(boss: Boss) -> void:
 	_boss_affix = boss.affix
 	SfxManager.play_at(self, "boss_roar", boss.global_position)
 	SfxManager.play_at(self, "boss_arrival", boss.global_position)
-	_broadcast_toast("%s 降临！" % boss.get_display_name())
+	preload("res://presentation/boss_cue.gd").play(self, boss.global_position, boss.variant, 1)
 	_hud.on_boss_spawned()  # 通知 HUD 启动箭头指示
-	boss.phase_changed.connect(func(phase: int) -> void:
-		SkillVfx.shockwave(self, boss.global_position, 12.0, Color(0.9, 0.1, 0.25, 1.0), 0.7)
+	boss.phase_changed.connect(func(_phase: int) -> void:
 		SfxManager.play_at(self, "boss_phase", boss.global_position)
-		HitStop.trigger(get_tree(), 0.08)
-		_broadcast_toast("%s 进入第 %d 阶段：%s" % [boss.get_display_name(), phase, Boss.phase_hint(boss.variant, phase)]))
+		HitStop.trigger(get_tree(), 0.08))
 
 
 ## 客户端：第一次收到主机的竞技场统计时创建 HUD，之后只刷新数据。

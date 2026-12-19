@@ -243,6 +243,7 @@ func get_boss_info() -> Dictionary:
 		return {}
 	return {
 		"name": latest.get_display_name(),
+		"variant": latest.variant,
 		"phase": latest.phase,
 		"hp": latest.current_health,
 		"max_hp": latest.max_health,

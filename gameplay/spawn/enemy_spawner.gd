@@ -30,6 +30,8 @@ const DEFS: Dictionary = {
 	"spore_shambler": preload("res://content/enemies/spore_shambler.tres"),
 }
 const ARENA_HALF: float = 95.0
+var profile_grid := false
+var last_grid_us := 0
 var grid := preload("res://gameplay/spawn/enemy_grid.gd").new()
 
 @export var initial_count: int = 10
@@ -95,12 +97,11 @@ func spawn_enemy(enemy_id: String, elite_mods: Array, center: Variant = null, ra
 		mod_str = str(elite_mods[0])
 	elif elite_mods.size() >= 2:
 		mod_str = "%s+%s" % [elite_mods[0], elite_mods[1]]
-	# 复制一份 def，避免修改共享资源导致伤害累积
-	var def_copy: EnemyDef = (DEFS.get(enemy_id, DEFS["zombie"]) as EnemyDef).duplicate()
+	# 普通怪共享只读定义，数值缩放存于实例。首领会自定义技能参数，仍独立复制。
 	# 敌人随游戏时间、玩家等级、玩家数量变强
 	var scaling: Dictionary = _director.enemy_scaling_full(_session.get_game_time()) if _director != null and _session != null else {"health": 1.0, "damage": 1.0}
-	def_copy.attack_damage *= scaling.damage
-	enemy.setup(def_copy, mod_str, null, get_parent())
+	enemy.spawn_damage_scale = scaling.damage
+	enemy.setup(DEFS.get(enemy_id, DEFS["zombie"]), mod_str, null, get_parent())
 	enemy.health_scale *= scaling.health
 	_add(enemy, center, radius)
 	return enemy
@@ -218,7 +219,10 @@ func _on_enemy_died(enemy: Enemy) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	var start := Time.get_ticks_usec() if profile_grid else 0
 	grid.rebuild(get_tree().get_nodes_in_group("enemies"))
+	if profile_grid:
+		last_grid_us = Time.get_ticks_usec() - start
 
 
 func get_enemy_count() -> int:

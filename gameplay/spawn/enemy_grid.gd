@@ -1,5 +1,5 @@
 extends RefCounted
-## 物理帧开始时建立只读快照。每对近邻只处理一次，分离与近战查询共用桶。
+## 物理帧开始时建立只读快照。分离与近战查询共用桶。
 const CELL := 1.5
 var frame := -1
 var enemies: Array[Node] = []
@@ -9,6 +9,8 @@ var _positions := PackedVector3Array()
 var _radii := PackedFloat32Array()
 var _push := PackedVector3Array()
 var _next_separation := -1
+const NEIGHBORS := [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+	Vector2i(-1,-1), Vector2i(1,-1), Vector2i(-1,1), Vector2i(1,1)]
 
 
 func rebuild(nodes: Array[Node]) -> void:
@@ -16,7 +18,6 @@ func rebuild(nodes: Array[Node]) -> void:
 	enemies = nodes
 	_cells.clear()
 	var n := nodes.size()
-	# 网格每帧刷新；密集人群分离力按 20–30 Hz 计算，期间持续施加。
 	var solve := frame >= _next_separation
 	if solve:
 		_next_separation = frame + (3 if n >= 750 else (2 if n >= 300 else 1))
@@ -48,23 +49,22 @@ func rebuild(nodes: Array[Node]) -> void:
 
 func _accumulate(i: int, cell: Vector2i, pos: Vector3) -> void:
 	var force := Vector3.ZERO
-	for x in range(cell.x - 1, cell.x + 2):
-		for z in range(cell.y - 1, cell.y + 2):
-			var bucket: Variant = _cells.get(Vector2i(x, z))
-			if bucket == null:
+	for offset: Vector2i in NEIGHBORS:
+		var bucket: Variant = _cells.get(cell + offset)
+		if bucket == null:
+			continue
+		for j: int in bucket:
+			var delta := pos - _positions[j]
+			var radius := _radii[i] + _radii[j]
+			var d2 := delta.length_squared()
+			if d2 >= radius * radius:
 				continue
-			for j: int in bucket:
-				var delta := pos - _positions[j]
-				var radius := _radii[i] + _radii[j]
-				var d2 := delta.length_squared()
-				if d2 >= radius * radius:
-					continue
-				if d2 < 0.0001:
-					delta = Vector3.RIGHT.rotated(Vector3.UP, (i * 31 + j) * 2.4) * 0.01
-					d2 = 0.0001
-				var impulse := delta * (1.0 / sqrt(d2) - 1.0 / radius)
-				force += impulse
-				_push[j] -= impulse
+			if d2 < 0.0001:
+				delta = Vector3.RIGHT.rotated(Vector3.UP, (i * 31 + j) * 2.4) * 0.01
+				d2 = 0.0001
+			var impulse := delta * (1.0 / sqrt(d2) - 1.0 / radius)
+			force += impulse
+			_push[j] -= impulse
 	_push[i] = force
 
 

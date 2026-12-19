@@ -50,6 +50,9 @@ var player_count_provider: Callable = Callable()
 var boss_count: int = 0  # 已刷出的 Boss 数量（0-6）
 var game_session: GameSession = null
 var _spawn_timer: float = 0.0
+## 大波次把节点实例化摊到后续帧。下一波重新核对目标，避免累积过量补怪。
+const SPAWN_BATCH := 8
+var _pending := 0
 var _first_elite_done: bool = false
 var _next_drop: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -79,10 +82,15 @@ func _process(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_timer = spawn_interval
+		_pending = 0
 		_spawn_wave(t)
+	elif _pending > 0:
+		_spawn_wave(t, true)
 
 
-func _spawn_wave(t: float) -> void:
+func _spawn_wave(t: float, continuing := false) -> void:
+	var remaining := _pending
+	_pending = 0
 	var fighting := boss_alive_provider.is_valid() and bool(boss_alive_provider.call())
 	if stress_cap <= 0 and not fighting and t < recovery_until:
 		return
@@ -93,7 +101,12 @@ func _spawn_wave(t: float) -> void:
 	if missing <= 0:
 		return
 	var count: int = missing if stress_cap > 0 else mini(missing, maxi(2, cap / 8))
-	for i in count:
+	if continuing:
+		count = mini(remaining, missing)
+	# 压测首批也分帧。正常局保留原来的每秒波次总量。
+	var batch := 32 if stress_cap > 0 and alive_count < stress_cap / 2 else SPAWN_BATCH
+	_pending = maxi(0, count - batch)
+	for i in mini(batch, count):
 		var mods: Array[String] = []
 		if stress_cap <= 0:
 			if not _first_elite_done and t >= FIRST_ELITE_TIME:

@@ -16,6 +16,9 @@ var map_id: String = MapCatalog.DEFAULT_ID
 var def: Dictionary = {}
 ## 每个障碍的 XZ 包围矩形（中心、半尺寸、旋转），用于刷怪/掉落避开墙体。
 var _blockers: Array = []
+const CELL_SIZE := 12.0
+const INDEX_RADIUS := 2.0
+var _blocked_cells := {}
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _placed: Dictionary = {}  # 零件 -> Array[Transform3D]
 var _hazard_timer: float = 0.0
@@ -46,7 +49,9 @@ func _exit_tree() -> void:
 
 ## pos 附近 radius 米内是否有障碍物。
 func is_blocked(pos: Vector3, radius: float = 1.0) -> bool:
-	for b: Array in _blockers:
+	var cell := Vector2i(floori(pos.x / CELL_SIZE), floori(pos.z / CELL_SIZE))
+	var nearby: Array = _blocked_cells.get(cell, []) if radius <= INDEX_RADIUS else _blockers
+	for b: Array in nearby:
 		var local: Vector2 = Vector2(pos.x - b[0].x, pos.z - b[0].y).rotated(-b[2])
 		if absf(local.x) < b[1].x + radius and absf(local.y) < b[1].y + radius:
 			return true
@@ -72,7 +77,17 @@ func add(piece: String, pos: Vector3, yaw: float) -> void:
 	list.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(pos.x, 0.0, pos.z)))
 	_placed[piece] = list
 	var size: Vector3 = def.colliders[piece]
-	_blockers.append([Vector2(pos.x, pos.z), Vector2(size.x, size.z) * 0.5, -yaw])
+	var half := Vector2(size.x, size.z) * 0.5
+	var box := [Vector2(pos.x, pos.z), half, -yaw]
+	_blockers.append(box)
+	# 旋转矩形外接圆覆盖半径不超过 2m 的所有查询，精确判定仍按原矩形。
+	var extent := (half + Vector2.ONE * INDEX_RADIUS).length()
+	for x in range(floori((pos.x - extent) / CELL_SIZE), floori((pos.x + extent) / CELL_SIZE) + 1):
+		for z in range(floori((pos.z - extent) / CELL_SIZE), floori((pos.z + extent) / CELL_SIZE) + 1):
+			var cell := Vector2i(x, z)
+			if not _blocked_cells.has(cell):
+				_blocked_cells[cell] = []
+			_blocked_cells[cell].append(box)
 
 
 ## 位置是否离出生广场和已有障碍够远。

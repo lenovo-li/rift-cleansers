@@ -57,6 +57,7 @@ var knockback_resist: float = 0.0
 var freeze_resist: float = 1.0
 ## 多人时 Boss 血量倍率（加入场景树前设置）。
 var health_scale: float = 1.0
+var spawn_damage_scale := 1.0
 ## 与邻近敌人的分离向量（由 EnemySpawner 每帧写入）。
 var separation: Vector3 = Vector3.ZERO
 var attack_timer: float = 0.0
@@ -189,7 +190,7 @@ func _physics_process(delta: float) -> void:
 			and is_instance_valid(target_player) and knockback_velocity.length_squared() <= 0.04 \
 			and _magnet_time <= 0.0 and _motion_left <= 0.0 and not status.is_frozen():
 		var d2 := global_position.distance_squared_to(target_player.global_position)
-		var stride := 4 if d2 > 400.0 else (2 if d2 > 64.0 else 1)
+		var stride := 6 if d2 > 400.0 else (3 if d2 > 100.0 else (2 if d2 > 36.0 else 1))
 		if stride > 1 and (Engine.get_physics_frames() + entity_id) % stride != 0:
 			_deferred_move = elapsed
 			return
@@ -198,7 +199,8 @@ func _physics_process(delta: float) -> void:
 	delta = elapsed
 	_motion_left = maxf(0, _motion_left - delta)
 	_update_flash(delta)
-	_update_elite(delta)
+	if not elite_mods.is_empty():
+		_update_elite(delta)
 	_update_target(delta)
 	if target_player == null:
 		return
@@ -241,7 +243,7 @@ func _physics_process(delta: float) -> void:
 
 	# 近战接触攻击（小鬼由冲刺逻辑结算，食尸鬼只远程）
 	if _has_contact_attack() and dist < def.attack_range * def.body_scale and attack_timer <= 0.0:
-		_melee(def.attack_damage)
+		_melee(def.attack_damage * spawn_damage_scale)
 
 
 func _has_contact_attack() -> bool:
@@ -296,7 +298,7 @@ func _dasher(delta: float, dir: Vector3, dist: float, speed: float) -> Vector3:
 		2:
 			if not _dash_hit and global_position.distance_to(target_player.global_position) < 1.4:
 				_dash_hit = true
-				_melee(def.attack_damage * 1.5)
+				_melee(def.attack_damage * spawn_damage_scale * 1.5)
 			if _dash_timer <= 0.0:
 				_dash_state = 3
 				_dash_timer = 0.8
@@ -327,7 +329,9 @@ func _update_target(delta: float) -> void:
 	if _taunt_time > 0.0 and not invalid:
 		return
 	if invalid or _retarget_timer <= 0.0:
-		_retarget_timer = 0.5
+		# 首帧必须选目标，但保留随机错峰，避免整波每半秒同时重选。
+		if _retarget_timer <= 0:
+			_retarget_timer = 0.5
 		target_player = PlayerQuery.nearest_alive(get_tree(), global_position)
 
 
@@ -353,7 +357,7 @@ func _melee(amount: float) -> void:
 func _shoot(dir: Vector3) -> void:
 	play_attack(EnemyAnimator.Kind.CAST)
 	var p: Node3D = ProjectileScript.new()
-	p.setup(self, dir, def.attack_damage, Color(0.4, 1.0, 0.3))
+	p.setup(self, dir, def.attack_damage * spawn_damage_scale, Color(0.4, 1.0, 0.3))
 	effects_parent.add_child(p)
 	p.global_position = global_position + Vector3(0, 1.0, 0) + dir * 0.8
 	SkillVfx.record(["proj", p.global_position, dir])
@@ -415,7 +419,7 @@ func _teleport_away() -> void:
 ## 爆裂精英：死后原地 0.9 秒预警，半径 4 米爆炸（和爆裂小鬼一样可以走出去）。
 func _elite_death_blast() -> void:
 	var blast: Node3D = BlastScript.new()
-	blast.setup(4.0, def.attack_damage * 2.0, 0.9, "%s的爆炸" % get_display_name())
+	blast.setup(4.0, def.attack_damage * spawn_damage_scale * 2.0, 0.9, "%s的爆炸" % get_display_name())
 	blast.color = Color(ELITE_COLORS["explosive"], 0.45)
 	effects_parent.add_child(blast)
 	blast.global_position = global_position
@@ -426,7 +430,7 @@ func _elite_death_blast() -> void:
 func _spawn_burning_zone() -> void:
 	var zone: Node3D = HazardScript.new()
 	zone.setup(1.6, 0.7, 2.0, Color(ELITE_COLORS["burning"], 0.35))
-	zone.dps = def.attack_damage * 0.4
+	zone.dps = def.attack_damage * spawn_damage_scale * 0.4
 	zone.source_name = "%s的火焰" % get_display_name()
 	effects_parent.add_child(zone)
 	zone.global_position = global_position

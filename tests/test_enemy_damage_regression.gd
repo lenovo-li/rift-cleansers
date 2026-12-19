@@ -20,3 +20,33 @@ func test_enemy_def_not_mutated() -> String:
 		return "僵尸生命被修改: %.1f → %.1f (应保持不变)" % [original_health, zombie_def.max_health]
 
 	return ""
+
+
+func test_indexed_obstacles_match_rotated_boxes() -> String:
+	var map := MapBase.new()
+	map.def = {"colliders": {"stone": Vector3(3, 1, 7)}}
+	map.add("stone", Vector3(-11, 0, 12), 0.61)
+	var error := ""
+	for x in range(-24, 3):
+		for z in range(1, 24):
+			var local := Vector2(x + 11, z - 12).rotated(0.61)
+			for r: float in [0.3, 1.2, 2.0, 6.0]:
+				if map.is_blocked(Vector3(x, 0, z), r) != (absf(local.x) < 1.5 + r and absf(local.y) < 3.5 + r):
+					error = "障碍索引漏检或误报"
+	map.free()
+	return error
+
+
+func test_spawn_batches_stop_during_recovery() -> String:
+	var director := SpawnDirector.new()
+	var session := GameSession.new()
+	director.initialize(session, 12)
+	director.spawn_requested.connect(func(_id, _mods): director.on_enemy_spawned())
+	director._spawn_wave(300.0)
+	var ok := director.alive_count == director.SPAWN_BATCH and director._pending > 0
+	director.recovery_until = 310.0
+	director._spawn_wave(300.1, true)
+	ok = ok and director._pending == 0 and director.alive_count == director.SPAWN_BATCH
+	director.free()
+	session.free()
+	return "" if ok else "恢复期仍有补怪"

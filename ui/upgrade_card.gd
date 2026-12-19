@@ -1,5 +1,5 @@
 extends PanelContainer
-## 升级三选一的单张卡牌：按键号、类型标签、圆形徽记（名称首字）、标题、描述。
+## 升级三选一的单张卡牌：按键号、类型标签、技能图标或徽记、标题、描述。
 ## 颜色按选项类型区分；进化档位（★）用金色边框。悬浮放大、按下缩小。
 ## 子节点都是代码创建的（没有 owner），所以用成员变量引用，不能用 find_child。
 
@@ -19,6 +19,7 @@ var _style: StyleBoxFlat
 var _key: Label
 var _badge: Label
 var _icon_style: StyleBoxFlat
+var _art: TextureRect
 var _icon_text: Label
 var _title: Label
 var _desc: Label
@@ -32,8 +33,8 @@ func _ready() -> void:
 	pivot_offset = CARD_SIZE * 0.5
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style = StyleBoxFlat.new()
-	_style.bg_color = Color(0.09, 0.1, 0.14, 0.96)
-	_style.set_corner_radius_all(12)
+	_style.bg_color = Color("0b1422fa")
+	_style.set_corner_radius_all(4)
 	_style.set_border_width_all(3)
 	_style.shadow_color = Color(0, 0, 0, 0.5)
 	_style.shadow_size = 10
@@ -53,7 +54,7 @@ func _ready() -> void:
 	_key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_badge = _label(top, 16, Color.WHITE)
 	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	# 圆形徽记
+	# 技能插画与文字徽记
 	var center: CenterContainer = CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(center)
@@ -61,10 +62,14 @@ func _ready() -> void:
 	icon.custom_minimum_size = Vector2(96, 96)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon_style = StyleBoxFlat.new()
-	_icon_style.set_corner_radius_all(48)
+	_icon_style.set_corner_radius_all(4)
 	_icon_style.set_border_width_all(3)
 	icon.add_theme_stylebox_override("panel", _icon_style)
 	center.add_child(icon)
+	_art = TextureRect.new()
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.add_child(_art)
 	_icon_text = _label(icon, 44, Color.WHITE)
 	_icon_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_icon_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -115,11 +120,15 @@ func set_choice(choice: Dictionary, index: int) -> void:
 	if not str(choice.get("path_hint", "")).is_empty():
 		_desc.text += "\n◆ " + str(choice.path_hint)
 	tooltip_text = title + "\n" + _desc.text
+	var ability_id: String = str(choice.get("id", "")).split("→")[-1]
+	_art.texture = UiTheme.skill_icon(ability_id) if type.begins_with("skill_") else null
+	_art.visible = _art.texture != null
+	_icon_text.visible = not _art.visible
 	_icon_text.text = "+" if type == "heal" else _glyph(choice)
 	_icon_style.bg_color = color.darkened(0.55)
 	_icon_style.border_color = color
 	_style.border_color = color
-	_style.bg_color = Color(0.09, 0.1, 0.14, 0.96).lerp(color.darkened(0.7), 0.25)
+	_style.bg_color = Color("0b1422fa").lerp(color.darkened(0.7), 0.25)
 	_hover = false
 	_pressed = false
 

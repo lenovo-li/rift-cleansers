@@ -6,6 +6,34 @@ static var _theme: Theme = null
 static var _sound_hook_installed: bool = false
 
 
+const SKILL_ART := preload("res://assets/ui/skill_atlas.png")
+# Explicit positions keep artwork stable if the network catalog is reordered.
+const ICON_ROWS := [
+	["shield_bash", "whirlwind", "taunt", "charge", "ground_slam"],
+	["reflect_aura", "earthquake", "iron_wall", "war_cry", "flame_cleave"],
+	["fireball", "ice_lance", "frost_nova", "chain_lightning", "meteor"],
+	["storm_field", "thunderstorm", "frost_barrier", "arcane_barrage", "lava_blast"],
+	["shadow_step", "fan_of_knives", "death_mark", "blade_flurry", "smoke_bomb"],
+	["execute", "eviscerate", "shadow_clone", "backstab", "poison_blade"],
+	["holy_nova", "smite", "sanctuary", "divine_shield", "blessing"],
+	["divine_intervention", "guardian_angel", "purify", "resurrection", "holy_wrath"],
+]
+
+
+static func skill_icon(id: String) -> AtlasTexture:
+	for y in ICON_ROWS.size():
+		var x: int = ICON_ROWS[y].find(id)
+		if x < 0:
+			continue
+		var icon := AtlasTexture.new()
+		icon.atlas = SKILL_ART
+		var cell := SKILL_ART.get_size() / Vector2(5, 8)
+		icon.region = Rect2(cell * Vector2(x, y), cell).grow(-6.0)
+		icon.filter_clip = true
+		return icon
+	return null
+
+
 static func face(names: PackedStringArray, bold := false) -> Font:
 	var font := SystemFont.new()
 	font.font_names = names

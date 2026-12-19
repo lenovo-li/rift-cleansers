@@ -1,5 +1,5 @@
 extends Control
-## 灰盒 HUD：生命/护盾/怒气/经验条、时间、技能栏（冷却）、装备与被动列表、Boss 血条、提示消息。
+## 战斗 HUD：生命/护盾/怒气/经验条、时间、技能栏（冷却）、装备与被动列表、Boss 血条、提示消息。
 ## 全部用代码搭建，数据每帧从玩家、会话、生成器读取。
 
 const SKILL_KEYS: Array[String] = ["空格", "Q", "E", "R", "F", "C"]  # 默认键（技能栏数量）；显示用 key_label()
@@ -29,7 +29,7 @@ var _shield_label: Label
 var _rage_bar: ProgressBar
 var _exp_bar: ProgressBar
 var _info_label: Label
-var _stats_label: Label  # FPS / 敌人数常驻
+var _stats_label: Label  # 敌人数常驻
 var _items_label: RichTextLabel
 var _items_expanded: bool = false  # Tab 展开装备栏
 var _skill_panels: Array[Dictionary] = []
@@ -70,25 +70,31 @@ func _ready() -> void:
 	_level_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_level_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_level_flash)
-	var top_left: VBoxContainer = VBoxContainer.new()
-	top_left.position = Vector2(16, 16)
-	top_left.add_theme_constant_override("separation", 4)
-	add_child(top_left)
-	_hp_bar = _bar(top_left, Color(0.85, 0.2, 0.2))
+	var vitals := PanelContainer.new()
+	vitals.position = Vector2(26, 24)
+	vitals.add_theme_stylebox_override("panel", UiTheme.frame(Color("09111de6"), Color("97734b"), 15))
+	add_child(vitals)
+	var top_left := VBoxContainer.new()
+	top_left.add_theme_constant_override("separation", 5)
+	vitals.add_child(top_left)
+	_hp_bar = _bar(top_left, Color("c73c43"), 16)
 	_shield_bar = _bar(top_left, Color("62dffc"), 6.0)
 	_shield_bar.max_value = CharacterStats.MAX_SHIELD
 	_shield_label = _label(top_left, 16)
 	_rage_bar = _bar(top_left, Color(1.0, 0.55, 0.1), 10.0)
 	_exp_bar = _bar(top_left, Color(0.3, 0.6, 1.0), 10.0)
-	_info_label = _label(top_left, 18)
+	_info_label = _label(top_left, 17)
+	_info_label.add_theme_color_override("font_color", Color("eed4a6"))
+	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	# 右上角：FPS / 敌人数常驻在最上面一行，装备栏在它下方（不会被装备列表挤掉）
-	_stats_label = _label(self, 16)
-	_place(_stats_label, Vector4(1, 0, 1, 0), Vector4(-460, 16, -16, 40))
+	# 右上角：敌人数常驻在最上面一行，装备栏在它下方（不会被装备列表挤掉）
+	_stats_label = _label(self, 20)
+	_stats_label.add_theme_color_override("font_color", Color("f7e1bd"))
+	_place(_stats_label, Vector4(1, 0, 1, 0), Vector4(-460, 24, -26, 52))
 	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# 装备栏：默认紧凑显示前 COMPACT_ITEMS 件，Tab 展开为两列完整列表
 	_items_label = _rich_label(self, 16)
-	_place(_items_label, Vector4(1, 0, 1, 0), Vector4(-300, 44, -16, 44 + COMPACT_HEIGHT))
+	_place(_items_label, Vector4(1, 0, 1, 0), Vector4(-300, 60, -26, 60 + COMPACT_HEIGHT))
 	_items_label.text = ""
 
 	_build_skill_bar()
@@ -180,32 +186,40 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 
 
 func _build_skill_bar() -> void:
-	var row: HBoxContainer = HBoxContainer.new()
-	_place(row, Vector4(0.5, 1, 0.5, 1), Vector4(-3 * 124, -110, 3 * 124, -16))
+	var row := HBoxContainer.new()
+	_place(row, Vector4(0.5, 1, 0.5, 1), Vector4(-355, -150, 355, -22))
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 12)
 	add_child(row)
-	for i in SKILL_KEYS.size():  # 每个角色都是 6 个技能
-		var panel: PanelContainer = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(116, 90)
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color(0.08, 0.1, 0.14, 0.85)
+	for i in SKILL_KEYS.size():
+		var panel := Panel.new()
+		panel.custom_minimum_size = Vector2(100, 128)
+		var style := UiTheme.frame(Color("070f1bec"), Color("9e8055"))
 		style.set_border_width_all(2)
-		style.border_color = Color(0.4, 0.5, 0.7)
 		panel.add_theme_stylebox_override("panel", style)
 		row.add_child(panel)
-		var box: VBoxContainer = VBoxContainer.new()
-		panel.add_child(box)
-		var key: Label = _label(box, 14)
-		key.text = "[%s]" % key_label(i)
-		key.name = "key_label_%d" % i
-		var name_label: Label = _label(box, 16)
-		var cd: ProgressBar = ProgressBar.new()
-		cd.custom_minimum_size = Vector2(100, 8)
-		cd.show_percentage = false
-		cd.max_value = 1.0
-		box.add_child(cd)
-		_skill_panels.append({"panel": panel, "style": style, "name": name_label, "cd": cd})
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		panel.add_child(icon)
+		_place(icon, Vector4.ZERO, Vector4(4, 4, 96, 96))
+		var timer := _label(panel, 26)
+		_place(timer, Vector4.ZERO, Vector4(0, 28, 100, 75))
+		timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		timer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var key := _label(panel, 15)
+		key.add_theme_stylebox_override("normal", UiTheme.frame(Color("060a12ec"), Color("987345"), 3))
+		key.add_theme_color_override("font_color", Color("ffe2a4"))
+		_place(key, Vector4.ZERO, Vector4(-3, -3, 25, 23))
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var caption := _label(panel, 15)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_place(caption, Vector4.ZERO, Vector4(1, 98, 99, 126))
+		var cd := ColorRect.new()
+		cd.color = Color("ffcc74")
+		cd.position = Vector2(4, 94)
+		panel.add_child(cd)
+		_skill_panels.append({"panel": panel, "style": style, "name": caption, "cd": cd,
+			"icon": icon, "timer": timer, "key": key, "id": "", "cooling": false})
 
 
 func _build_boss_bar() -> void:
@@ -271,7 +285,7 @@ func _process(delta: float) -> void:
 	_info_label.text = "Lv%d   %d:%02d   击杀 %d   闪避[%s] %s%s" % [level, int(t / 60.0), int(t) % 60,
 			spawner.kills if spawner else 0, Settings.dash_label(), dodge,
 			"   [自动施放%s]" % _auto_status if player.auto_cast else ""]
-	_stats_label.text = "FPS %d   敌人 %d" % [Engine.get_frames_per_second(), spawner.get_enemy_count() if spawner else 0]
+	_stats_label.text = "敌人  %d" % [spawner.get_enemy_count() if spawner else 0]
 	if not BossArenaConfig.is_arena_mode:
 		_stats_label.text += "   " + SpawnDirector.Rules.clock(t)
 	_update_skills()
@@ -281,6 +295,7 @@ func _process(delta: float) -> void:
 	_update_team()
 	if _debug_label.visible:
 		_debug_label.text = net.debug_text() if net != null else "[单人] F3 调试（联机时显示网络状态）"
+		_debug_label.text += "\nFPS  %d" % Engine.get_frames_per_second()
 
 
 ## 获取自动施放状态提示文本
@@ -342,38 +357,42 @@ func _update_team() -> void:
 			continue
 		var state: String = "倒地 %d%%" % int(p.revive_progress * 100.0) if p.is_dead else "%d/%d" % [p.stats.health, p.stats.max_health]
 		lines.append("%s  %s%s" % [p.display_name, state, "  [AI]" if p.ai_controlled else ""])
+	_team_label.visible = not lines.is_empty()
 	_team_label.text = "\n".join(lines)
 
 
 func _update_skills() -> void:
-	# 刷新按键标签（设置里改键后会变）
-	for i in _skill_panels.size():
-		var label: Label = _skill_panels[i].panel.find_child("key_label_%d" % i, false, false) as Label
-		if label != null:
-			label.text = "[%s]" % key_label(i)
 	var abilities: AbilitySystem = player.ability_system
 	for i in _skill_panels.size():
-		var id: String = abilities.slot_id(i)
 		var p: Dictionary = _skill_panels[i]
+		p.key.text = key_label(i)
+		var id: String = abilities.slot_id(i)
 		var skill: Skill = abilities.get_skill(id) if not id.is_empty() else null
+		if p.id != id:
+			p.id = id
+			p.icon.texture = UiTheme.skill_icon(id)
+			p.cooling = false
 		if skill == null:
-			p.name.text = "空栏位"
-			p.panel.modulate = Color(1, 1, 1, 0.35)
-			p.cd.value = 0.0
-			p.style.border_color = Color(0.3, 0.3, 0.4)
+			p.panel.modulate = Color(1, 1, 1, 0.54)
+			p.timer.text = "◇"
+			p.name.text = ""
+			p.cd.visible = false
 			continue
-		var elem: String = Elements.of(id)
-		p.style.bg_color = Color(Elements.color(elem), 0.18) if not elem.is_empty() else Color(0.1, 0.1, 0.14, 0.8)
 		if p.panel.modulate.a < 1.0:
 			p.panel.modulate = Color.WHITE
 		var remaining: float = abilities.get_cooldown_remaining(id)
-		if remaining <= 0.0 and p.get("cooling", false):
-			p.panel.modulate = Color(1.7, 1.7, 1.7)
+		if remaining <= 0.0 and p.cooling:
+			p.panel.modulate = Color(1.6, 1.5, 1.3)
 			p.panel.create_tween().tween_property(p.panel, "modulate", Color.WHITE, 0.2)
-		p["cooling"] = remaining > 0
-		p.name.text = "%s\nLv%d%s" % [skill.display_name, skill.level, "" if remaining <= 0.0 else "  %.1f" % remaining]
-		p.cd.value = 1.0 - remaining / skill.get_cooldown()
-		p.style.border_color = Color(0.5, 0.9, 1.0) if remaining <= 0.0 else Color(0.3, 0.3, 0.4)
+		p.cooling = remaining > 0
+		p.timer.text = "%.1f" % remaining if p.cooling else ""
+		p.icon.modulate = Color("56596b") if p.cooling else Color.WHITE
+		p.name.text = "%s · %d" % [skill.display_name, skill.level]
+		p.cd.visible = p.cooling
+		if p.cooling:
+			var progress := 1.0 - remaining / maxf(skill.get_cooldown(), 0.001)
+			p.cd.size = Vector2(92 * clampf(progress, 0, 1), 4)
+		p.style.border_color = Color("796b59") if p.cooling else Color("eac47d")
 
 
 func _update_items(stats: CharacterStats) -> void:

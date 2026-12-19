@@ -21,6 +21,7 @@ const INDEX_RADIUS := 2.0
 var _blocked_cells := {}
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _placed: Dictionary = {}  # 零件 -> Array[Transform3D]
+var _dust: CPUParticles3D
 var _hazard_timer: float = 0.0
 var _hazard_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -174,7 +175,10 @@ func _apply_theme() -> void:
 		var mat: ShaderMaterial = (ground.material as ShaderMaterial).duplicate()
 		for key: String in def.ground:
 			mat.set_shader_parameter(key, def.ground[key])
+		mat.set_shader_parameter("slate", preload("res://assets/textures/citadel_slate.png"))
+		mat.set_shader_parameter("biome", ["ashen", "frost", "desert", "forest"].find(def.layout))
 		ground.material = mat
+		print("[Survive.Map] applied theme=", map_id, " layout=", def.layout)
 
 
 func _scatter_decor() -> void:
@@ -227,15 +231,29 @@ func _add_particles() -> void:
 	particles.amount = pd.get("amount", 120)
 	particles.lifetime = 8.0
 	particles.preprocess = 2.0
-	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	particles.emission_sphere_radius = 32.0
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	particles.emission_box_extents = Vector3(23, 0.45, 20)
+	var mote := QuadMesh.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	mote.material = material
+	particles.mesh = mote
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	particles.color_ramp = fade
+	_dust = particles
 	particles.direction = pd.get("direction", Vector3(0, 1, 0))
 	particles.spread = 35.0
 	particles.gravity = pd.gravity
 	particles.initial_velocity_min = 0.5
 	particles.initial_velocity_max = 1.8
-	particles.scale_amount_min = 0.08
-	particles.scale_amount_max = 0.24
+	particles.scale_amount_min = 0.025
+	particles.scale_amount_max = 0.095
 	particles.color = pd.color
 	add_child(particles)
 	particles.position = Vector3(0, pd.get("height", 0.5), 0)
@@ -244,6 +262,10 @@ func _add_particles() -> void:
 ## 环境危险（主机/单人）：开局 first 秒后，每 interval 秒在随机一名存活玩家附近生成一次。
 ## blast = 延时爆炸（红圈预警），zone = 持续减速伤害区。客户端通过特效事件回放。
 func _physics_process(delta: float) -> void:
+	if _dust != null:
+		var hero := get_node_or_null("../PlayerM1") as Node3D
+		if hero:
+			_dust.position = Vector3(hero.position.x, _dust.position.y, hero.position.z)
 	if NetConfig.is_client() or def.hazard.is_empty():
 		return
 	var session: GameSession = get_parent().get_node_or_null("GameSession") as GameSession

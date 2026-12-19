@@ -8,5 +8,5 @@ void fragment() {
 	vec2 c = UV - vec2(0.5);
 	float d = length(c * vec2(1.0, 0.8)) * 1.6;
 	float v = smoothstep(0.45, 1.05, d) * intensity;
-	COLOR = vec4(tint.rgb, v);
+	COLOR = vec4(mix(vec3(0.006, 0.013, 0.03), tint.rgb, min(1.0, intensity * 3.0)), max(v, smoothstep(0.38, 1.12, d) * 0.58));
 }

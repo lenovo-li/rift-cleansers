@@ -115,7 +115,7 @@ func _test_zoom() -> void:
 		_camera._unhandled_input(event_down)
 
 	if _camera.get("_zoom_target") != null:
-		print("[test_camera] ✅ _zoom_target = %.2f (应该接近 0.9)" % _camera.get("_zoom_target"))
+		_check(is_equal_approx(_camera.get("_zoom_target"), 0.7), "最近距离拉远两档回到默认视角")
 
 
 func _test_arrow_indicator() -> void:

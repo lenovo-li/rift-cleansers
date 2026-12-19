@@ -110,5 +110,6 @@ void fragment() {
 	ALBEDO = mix(albedo, vec3(1.0), flash);
 	ROUGHNESS = roughness_value;
 	float pulse = 0.75 + 0.25 * sin(TIME * 3.0 + anim_b.z * 5.0);
-	EMISSION = albedo * (emission_energy + v_glow * glow_energy * pulse) + vec3(flash * 1.4);
+	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = edge * (vec3(0.045, 0.075, 0.12) + albedo * 0.34) + albedo * (emission_energy + v_glow * glow_energy * pulse) + vec3(flash * 1.4);
 }

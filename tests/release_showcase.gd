@@ -3,6 +3,7 @@ extends SceneTree
 ## 主菜单、设置面板、关于与许可证、成就面板，以及游戏内画质低 / 高对比。
 
 var _out: String = "user://release_shots"
+var _map_id := MapCatalog.DEFAULT_ID
 var _step: int = 0
 var _t: float = 0.0
 var _node: Node = null
@@ -10,6 +11,8 @@ var _node: Node = null
 
 func _init() -> void:
 	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--map="):
+			_map_id = arg.get_slice("=", 1)
 		if arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -65,6 +68,7 @@ func _process(delta: float) -> bool:
 			SaveData.data().achievements["first_win"] = "2026-10-01"
 			_overlay(AchievementsPanel.new(), "achievements")
 		4:
+			NetConfig.map_id = _map_id
 			Settings.data().quality = Settings.QUALITY_LOW
 			_load("res://scenes/game_scene.tscn")
 		6:

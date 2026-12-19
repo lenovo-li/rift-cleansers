@@ -7,15 +7,15 @@ extends Camera3D
 @export var shake_decay: float = 3.0
 @export var zoom_step: float = 0.1     # 每档滚轮缩放 10%（1.0 → 0.9 → 0.8 ... → 0.5，共 6 档）
 @export var min_zoom: float = 0.5      # 最小缩放倍率（最近）
-@export var max_zoom: float = 1.0      # 最大缩放倍率（最远，默认距离）
+@export var max_zoom: float = 1.0      # 最大缩放倍率（最远）
 @export var zoom_smoothness: float = 8.0  # 缩放插值速度
 
 var _target: Node3D = null
 var _offset: Vector3 = Vector3.ZERO
 var _base_offset: Vector3 = Vector3.ZERO  # 初始偏移（作为 max_zoom 时的距离）
 var _trauma: float = 0.0
-var _zoom_target: float = 1.0  # 目标缩放倍率
-var _zoom_current: float = 1.0 # 当前缩放倍率（平滑插值）
+var _zoom_target: float = 0.7  # 目标缩放倍率
+var _zoom_current: float = 0.7 # 当前缩放倍率（平滑插值）
 
 
 func _ready() -> void:

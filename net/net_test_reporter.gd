@@ -9,6 +9,8 @@ var _next: float = 1.0
 var _interval := 1.0
 var _next_write := 1.0
 var _history: Array = []
+var _checked := 0
+var _mismatches := 0
 var _net: NetSession = null
 var _immortal: bool = false
 var _shot_path: String = ""
@@ -45,9 +47,13 @@ func _process(delta: float) -> void:
 			p.stats.health = p.stats.max_health
 	if _net == null:
 		_net = get_parent().get("net") as NetSession
+		if _net != null and not _path.is_empty() and NetConfig.is_client():
+			_net.test_snapshot = _verify_snapshot
 	if _elapsed >= _next and _net != null and not _path.is_empty():
 		_next += _interval
 		var r: Dictionary = _net.report()
+		r["checked"] = _checked
+		r["mismatches"] = _mismatches
 		r["wall"] = Time.get_unix_time_from_system()
 		_history.append(r)
 	if not _history.is_empty() and _elapsed >= _next_write:
@@ -64,4 +70,37 @@ func _process(delta: float) -> void:
 			get_viewport().get_texture().get_image().save_png(_shot_path)
 			_shot_at = -1.0
 	if _quit_after > 0.0 and _elapsed >= _quit_after:
-		get_tree().quit(0)
+		set_process(false)
+		var tree := get_tree()
+		if is_instance_valid(_net):
+			_net.shutdown()
+		get_parent().queue_free()
+		# 报告节点会随场景释放，由场景树持有退出回调。
+		tree.create_timer(0.25, true, false, true).timeout.connect(tree.quit.bind(0))
+
+
+## 每次应用后立即用主机原包核对。玩家与世界分属不同通道，不跨包拼接。
+func _verify_snapshot(states: Array, world: Array) -> void:
+	var valid := true
+	for state: Array in states:
+		var p: Node = _net.players_by_slot[state[0]]
+		var a: AbilitySystem = p.ability_system
+		var order: Array[String] = []
+		for idx in state[22]:
+			order.append(a.pool()[idx])
+		if a.equipped != order or a.loadout_version != state[23]:
+			valid = false
+		for i in a.pool().size():
+			if a.get_level(a.pool()[i]) != state[14][i]:
+				valid = false
+	if not world.is_empty():
+		if _net.session.player_level != world[1]:
+			valid = false
+		for slot in world[7]:
+			var p: Node = _net.players_by_slot.get(int(slot))
+			if p != null and p.stats.equipment != world[7][slot][0]:
+				valid = false
+	_checked += 1
+	if not valid:
+		_mismatches += 1
+		push_error("[Net.Test] snapshot=%d players=%d world=%s" % [_checked, states.size(), not world.is_empty()])

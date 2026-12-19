@@ -319,15 +319,16 @@ func record_prediction(seq: int) -> void:
 
 
 ## 主机确认已处理到 acked_seq，此时主机位置为 server_pos。
-func server_ack(acked_seq: int, server_pos: Vector3) -> void:
+func server_ack(acked_seq: int, server_pos: Vector3) -> bool:
 	while not _history.is_empty() and _history[0][0] < acked_seq:
 		_history.pop_front()
 	if _history.is_empty() or _history[0][0] != acked_seq:
-		return
+		return false
 	var error: Vector3 = (server_pos - _history[0][1]) * Vector3(1, 0, 1)
 	last_prediction_error = error.length()
 	# 尚未吸收的修正量已经算在 error 里
 	_correction = error
+	return true
 
 
 ## 客户端上的其他玩家：平滑插值到快照位置。
@@ -681,6 +682,18 @@ func set_talents(ranks_dict: Dictionary) -> void:
 
 
 ## aim：客户端的鼠标瞄准点；NO_AIM 表示没有（手柄）。
+## 连接变更时丢弃上一连接的命令，保留角色、技能、冷却和当前动作。
+func reset_remote_input() -> void:
+	print_verbose("[Net.Input] reset slot=%d ack=%d queued=%d" % [net_slot, net_input_seq, _net_inputs.size()])
+	_net_inputs.clear()
+	net_input_seq = 0
+	net_move = Vector3.ZERO
+	net_facing = facing
+	move_override = Vector3.ZERO
+	has_aim = false
+	mouse_aim_active = false
+
+
 ## 主机：客户端每个物理帧发一条输入，到达时间会抖动（一帧到两条、下一帧一条没有）。
 ## 先排队，每个物理帧消费一条，主机和客户端走的帧数才一致；只用最新一条会多走/少走，客户端被反复纠正（顿感、松手后还往前滑）。
 func apply_net_input(seq: int, move: Vector3, p_facing: Vector3, aim: Vector3 = NO_AIM,

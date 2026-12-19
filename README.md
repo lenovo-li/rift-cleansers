@@ -48,7 +48,7 @@ godot --path . scenes/menu.tscn
 
 **键盘鼠标**：
 - WASD 移动 · 空格/Q/E/R/F/C 六个技能 · Shift 闪避
-- 1/2/3 选升级 · T 自动施放 · Esc 菜单
+- 1–9 / 0 选升级 · T 自动施放 · Esc 菜单
 
 **手柄（Xbox 布局）**：
 - 左摇杆移动 · A 闪避 · X/Y/B/LB/RB/RT 技能
@@ -57,8 +57,8 @@ godot --path . scenes/menu.tscn
 ### 命令行启动
 
 ```bash
-# 单人游戏
-godot --path . scenes/menu.tscn -- --host --name=玩家1 --char=cleric --map=dark_forest
+# 单人游戏，从菜单选择模式、角色和地图
+godot --path . scenes/menu.tscn
 
 # 局域网联机（主机）
 godot --path . scenes/menu.tscn -- --host --name=玩家1 --char=iron_guard
@@ -102,11 +102,13 @@ godot --path . scenes/menu.tscn -- --join=192.168.1.100 --name=玩家2 --char=sh
 
 ## 🌐 联机模式
 
+主菜单先选生存挑战或首领竞技场，再选单人、P2P 或局域网。联机双方请使用同一版本。加入和重连时由房主确定地图和模式。局内按 F3 查看往返延迟、带宽和近期移动预测误差峰值。
+
 ### P2P 联机（WebRTC）
 
 - **无需服务器**：房主生成邀请码，好友发回回应码即可连接
 - **跨网络**：不在同一网络也能玩，数据加密直连
-- **可选 TURN 中转**：在 `ice_servers.json` 配置（不进仓库）
+- **可选 TURN 中转**：在可执行文件旁配置 `ice_servers.json`，仓库和发布包均排除本机配置
 - **注意**：双方都在对称 NAT 后面且无 TURN 时可能连接失败，改用 Tailscale + 局域网模式
 
 ### 局域网联机（ENet）
@@ -130,14 +132,15 @@ godot --path . scenes/menu.tscn -- --join=192.168.1.100 --name=玩家2 --char=sh
 
 - **平滑中模美术**：Blender 程序化生成，顶点色，附 .blend 源文件
 - **顶点动画**：角色肢体动作、敌人/Boss/地图零件动画
-- **特效**：技能 VFX、伤害数字、命中停顿、屏幕震动、溶解死亡、冲击波 Shader
+- 本机角色脚下的职业色弧线和箭头标示位置与朝向。设置中可调友方技能不透明度，队友另乘一个倍率，默认 60%。敌方预警不受该设置影响。同一区域短时间的普通伤害或大伤害分别合并显示为 Σ 总量。
 - **程序化地面**：按地图切换石板/雪地/沙地/林地主题
 
 ### 音频
 
 - **音乐**：每张地图 3 首（探索/战斗/Boss），MIDI 作曲 + FluidSynth 渲染
 - **音效**：程序化生成（已替换 Kenney 素材）
-- **工具**：`tools/audio/compose_music.py` 重新渲染音乐
+- 战斗曲淡出后保留进度，重返战斗时主曲和鼓层一起续播。首领登场、阶段变化、击败有独立提示音。联机保留咆哮和爆炸的位置。
+- 重新生成时先运行 `tools/audio/compose_music.py`，再运行 `tools/audio/score_layers.py` 生成鼓层与提示音。
 
 ---
 
@@ -202,13 +205,20 @@ godot --path . --script res://tests/p2p_loopback.gd
 
 # 联机压力测试（500 敌人双端）
 python tests/net_stress.py --count 500
+
+# 本机四进程无头同步与双端 WebRTC 断线重连
+python tests/net_stress.py --players 4 --count 1000 --headless --seconds 32
+python tests/net_smoke.py --p2p --loopback-only --stress 500 --seconds 45
 ```
 
 ### 性能测试
 
 ```bash
 # 500 敌人单机压测
-godot --path . --script res://tests/stress_m1_500.gd -- --count=500
+godot --path . --windowed --audio-driver Dummy --script res://tests/stress_m1_500.gd -- --count=500 --seconds=15 --seed=351 --strict
+
+# 音乐续播、鼓层、空间回放与十轮场景释放，使用真实音频时钟
+godot --path . --windowed --audio-driver Dummy --script res://tests/music_lifecycle.gd
 ```
 
 ### 界面截图
@@ -216,6 +226,7 @@ godot --path . --script res://tests/stress_m1_500.gd -- --count=500
 ```bash
 # 生成发布展示截图（需真实渲染）
 godot --path . --script res://tests/release_showcase.gd
+godot --path . --script res://tests/vfx_showcase.gd -- --char=elementalist --level=8 --only=frost_nova,chain_lightning,meteor
 ```
 
 ---
@@ -224,10 +235,17 @@ godot --path . --script res://tests/release_showcase.gd
 
 ### 性能指标
 
-- **500 敌人单机**：平均 396 FPS，1% low 105
-- **500 敌人联机**：主机中位数 202 FPS，客户端 240 FPS，客户端下行约 54 KB/s
+阶段二在 RTX 5070 Ti Laptop 上实测，Godot 4.7.2、Forward+、1080p 高画质、种子 351，关闭命中停顿和垂直同步。预热 5 秒，用单调时钟采样 15 秒。各测一次，仅用于同机对照。
 
-### 数值平衡（机器人 + 自动施放，灰烬王城，12 个种子）
+| 场景 | 平均 FPS | 最慢 1% 折算 FPS | P99 帧耗时 |
+| --- | ---: | ---: | ---: |
+| 500 敌人，优化前 | 263.1 | 60.0 | 14.04 ms |
+| 500 敌人，优化后 | 330.1 | 88.7 | 9.22 ms |
+| 1000 敌人，优化后 | 187.4 | 51.3 | 17.58 ms |
+
+默认压力测试检查平均帧率和敌人数。加 `--strict` 后还要求最慢 1% 折算达到 60 FPS。1000 敌人尚未满足稳定 60 FPS。无头联机压测只验证同步，不能替代多机渲染测试。
+
+### 旧版数值平衡记录（技能表调整前，机器人 + 自动施放，灰烬王城，12 个种子）
 
 | 角色 | 胜率 |
 |---|---|
@@ -281,9 +299,7 @@ godot --path . --script res://tests/release_showcase.gd
 ### 联机缺口
 
 - 没有主机迁移（房主退出即结束）
-- 队友特效不能调透明度
-- 没有延迟显示
-- 没做 4 人 1000 敌人压测
+- 本机四进程 1000 敌人做过短时 ENet 同步测试。跨公网、真实 TURN、四人整局和多机渲染性能仍需实测。
 
 ### 其他
 

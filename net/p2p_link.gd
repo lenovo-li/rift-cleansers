@@ -146,13 +146,24 @@ func cancel(host_peer: WebRTCMultiplayerPeer) -> void:
 func _init_conn() -> void:
 	conn = WebRTCPeerConnection.new()
 	conn.initialize({"iceServers": ice_servers()})
-	conn.session_description_created.connect(func(type: String, sdp: String) -> void:
-		conn.set_local_description(type, sdp)
-		_sdp = sdp)
-	conn.ice_candidate_created.connect(func(media: String, index: int, cand: String) -> void:
-		if relay_only and candidate_type(cand) != "relay":
-			return
-		_cands.append([media, index, cand]))
+	# 使用对象方法，避免连接持有捕获 P2PLink 的闭包，形成引用环。
+	conn.session_description_created.connect(_on_description)
+	conn.ice_candidate_created.connect(_on_candidate)
+
+
+func _on_description(type: String, sdp: String) -> void:
+	var err := conn.set_local_description(type, sdp)
+	if err != OK:
+		error = "无法设置本地描述"
+		push_warning("[p2p] set_local_description failed err=%d" % err)
+		return
+	_sdp = sdp
+
+
+func _on_candidate(media: String, index: int, cand: String) -> void:
+	if relay_only and candidate_type(cand) != "relay":
+		return
+	_cands.append([media, index, cand])
 
 
 ## 本机这次收集到的候选类型统计，例如 {"host": 2, "srflx": 1, "relay": 1}。

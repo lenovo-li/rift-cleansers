@@ -52,3 +52,28 @@ func test_arena_result_overrides_stale_world() -> String:
 	net.scene.free()
 	net.free()
 	return "" if ok and old_score == SaveData.score_of(true, 240, 8, 35) else "结算没有采用主机数据"
+
+
+func test_reconnect_discards_previous_input() -> String:
+	var p := preload("res://gameplay/actors/player_m1.gd").new()
+	p.apply_net_input(900, Vector3.LEFT, Vector3.LEFT)
+	p._consume_net_input()
+	p.apply_net_input(901, Vector3.LEFT, Vector3.LEFT)
+	p.reset_remote_input()
+	var clean := p.net_input_seq == 0 and p.net_move == Vector3.ZERO
+	p.apply_net_input(1, Vector3.RIGHT, Vector3.RIGHT)
+	p.apply_net_input(1, Vector3.LEFT, Vector3.LEFT)
+	p._consume_net_input()
+	p._consume_net_input()
+	var ok := clean and p.net_input_seq == 1 and p.net_move == Vector3.RIGHT
+	p.free()
+	return "" if ok else "重连首帧未生效或旧指令残留"
+
+
+func test_missing_ack_is_not_a_prediction_sample() -> String:
+	var p := preload("res://gameplay/actors/player_m1.gd").new()
+	p._history.append([5, Vector3.ZERO])
+	var ok := not p.server_ack(4, Vector3.LEFT) and p.server_ack(5, Vector3.RIGHT)
+	ok = ok and is_equal_approx(p.last_prediction_error, 1.0)
+	p.free()
+	return "" if ok else "未匹配输入不应计入预测误差"

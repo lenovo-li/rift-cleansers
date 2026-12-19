@@ -262,7 +262,7 @@ func _update_char_buttons() -> void:
 	for path: Array in UpgradeSystem.Builds.PATHS:
 		if path[1] in CharacterCatalog.get_def(NetConfig.character_id).skills:
 			paths.append("%s  ·  %s + %s" % [path[0], SkillFactory.display_name(path[1]), SkillFactory.display_name(path[2])])
-	var goal := "连续挑战首领，争取更快的通关时间。" if _arena else "每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。"
+	var goal := "生存 15 分钟或击败 8 位首领即可获胜。" if _arena else "每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。"
 	var move := ""
 	for action in ["move_up", "move_left", "move_down", "move_right"]:
 		move += Settings.key_name(Settings.key_of(action))

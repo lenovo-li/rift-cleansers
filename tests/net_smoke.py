@@ -34,10 +34,6 @@ def load(path):
         return []
 
 
-def nearest(history, wall):
-    return min(history, key=lambda r: abs(r["wall"] - wall)) if history else None
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--godot", default=DEFAULT_GODOT)
@@ -80,6 +76,9 @@ def main():
                        os.path.join(tmp, "client2.log"))
     c2.wait(timeout=remaining + 30)
     host.wait(timeout=60)
+    if c2.returncode != 0 or host.returncode != 0:
+        print("FAIL 进程退出异常", c2.returncode, host.returncode, tmp)
+        return 1
     for f in (hlog, c1log, c2log):
         f.close()
     # P2P 靠 4 秒心跳判定掉线（ENet 约 3 秒），检查窗口放宽一点
@@ -119,7 +118,24 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0, arena=False):
         if h["enemies"] > 0:
             enemy_err.append(abs(r["enemy_views"] - h["enemies"]) / h["enemies"])
     samples = len(w1) + len(w2)
-    expect(mism <= max(2, samples // 10), "等级/技能/槽位/装备不一致计数 %d / %d（允许升级瞬间的少量）" % (mism, samples))
+    info.append("INFO 跨时刻采样差异 %d / %d" % (mism, samples))
+    for name, rows in (("加入", w1), ("重连", w2)):
+        if rows:
+            last = rows[-1]
+            expect(last["checked"] > len(rows) and last["mismatches"] == 0,
+                   "%s后等级/技能/槽位/装备逐包差异 %d / %d" % (name, last["mismatches"], last["checked"]))
+            # 另查端到端持续不同步，避免收不到新包时只核对了旧包。
+            for slot in ("0", "1"):
+                stale = 0
+                for r in rows:
+                    cp = r["players"].get(slot)
+                    aligned = any(abs(h["time"] - r["time"]) <= 0.25 and
+                                  all(h["players"].get(slot, {}).get(k) == cp[k] for k in ("slots", "skills", "equip"))
+                                  for h in host) if cp else False
+                    stale = 0 if aligned else stale + 1
+                    if stale >= 2:
+                        fails.append("FAIL %s后槽位 %s 连续两次状态未对齐 t=%.2f" % (name, slot, r["time"]))
+                        break
     if pos_err:
         pos_err.sort()
         expect(pos_err[len(pos_err) // 2] < 3.0, "玩家位置误差中位数 %.2f m（记录时刻不同步，允许 < 3 m）" % pos_err[len(pos_err) // 2])
@@ -153,11 +169,23 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0, arena=False):
         expect(sum(w2[0]["players"]["1"]["skills"]) >= sum(before), "重连后技能等级保留（%s → %s）" % (before, w2[0]["players"]["1"]["skills"]))
 
     pings = sorted(r["ping"] for r in w1 + w2 if r["ping"] > 0)
-    errs = sorted(r["pred_error"] for r in w1 + w2)
+    # 旧字段是 F3 的指数衰减峰值，保留它供对比。按每条快照收集确认误差。
+    peaks = sorted(r["pred_error"] for r in w1 + w2)
+    if peaks:
+        info.append("INFO 近期预测误差峰值的中位数 %.2f m" % peaks[len(peaks) // 2])
+    errs = sorted(error for r in w1 + w2 for error in r["ack_errors"])
+    for name, rows in (("加入", w1), ("重连", w2)):
+        if rows:
+            start = rows[0]["wall"]
+            inputs = [h["players"]["1"]["input_seq"] for h in host
+                      if start + 0.5 < h["wall"] < start + 2 and "1" in h["players"]]
+            expect(len(inputs) >= 2 and inputs[-1] > inputs[0] > 0, name + "后两秒内主机持续处理新指令")
+    expect(len(errs) >= len(w1) + len(w2), "收到 %d 次移动确认" % len(errs))
     kb = sorted(r["kb_in"] for r in w1 + w2 if r["kb_in"] > 0)
     if pings:
         info.append("INFO 往返延迟中位数 %.0f ms" % pings[len(pings) // 2])
     if errs:
+        info.append("INFO 移动确认误差 P95 %.2f m，最大 %.2f m" % (errs[int(len(errs)*0.95)], errs[-1]))
         expect(errs[len(errs) // 2] < 1.0, "客户端预测误差中位数 %.2f m" % errs[len(errs) // 2])
     if kb:
         info.append("INFO 客户端下行中位数 %.1f KB/s，最大 %.1f KB/s" % (kb[len(kb) // 2], kb[-1]))
@@ -165,8 +193,8 @@ def check(host, c1, c2, disconnect_wall, tmp, takeover_by=5.0, arena=False):
 
     for name in ("host.log", "client1.log", "client2.log"):
         with open(os.path.join(tmp, name), encoding="utf-8", errors="replace") as f:
-            errors = [l.strip() for l in f if "SCRIPT ERROR" in l or "Invalid call" in l]
-        expect(not errors, "%s 无脚本错误%s" % (name, "" if not errors else "：" + errors[0][:160]))
+            errors = [l.strip() for l in f if "ERROR:" in l or "Invalid call" in l]
+        expect(not errors, "%s 无引擎或脚本错误%s" % (name, "" if not errors else "：" + errors[0][:160]))
 
     for line in info + fails:
         print(line)

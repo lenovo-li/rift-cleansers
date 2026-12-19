@@ -67,7 +67,9 @@ var _bytes_in: int = 0
 var _rate_out: float = 0.0
 var _rate_in: float = 0.0
 var _rate_timer: float = 0.0
-var _max_correction: float = 0.0
+var _max_correction: float = 0.0  # F3 显示近期峰值，不能作为逐次确认的误差
+var _prediction_samples: Array[float] = []
+var test_snapshot: Callable
 ## 诊断：每个 RPC 方法发送的字节数（每秒统计）
 var _bytes_by_method: Dictionary = {}
 var _rate_by_method: Dictionary = {}
@@ -180,6 +182,8 @@ func _leave(reason: String) -> void:
 
 ## 关闭连接并回到单人模式。
 func shutdown() -> void:
+	_outbox.clear()
+	print_verbose("[Net.Session] shutdown slot=%d" % my_slot)
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
@@ -239,15 +243,27 @@ func _heard(peer: int) -> void:
 ## 所有发送都走这里，便于模拟延迟和统计带宽。peer = 0 表示发给所有已就绪的客户端。
 func _send(peer: int, method: StringName, args: Array) -> void:
 	if NetConfig.lag_ms > 0:
-		_outbox.append([Time.get_ticks_msec() + NetConfig.lag_ms, peer, method, args])
+		# 延迟模拟需保留发送当时的收件人，避免后来加入的客户端收到旧快照。
+		for target: int in (_slot_by_peer.keys() if peer == 0 else [peer]):
+			_outbox.append([Time.get_ticks_msec() + NetConfig.lag_ms, target, method, args])
 		return
 	_send_now(peer, method, args)
 
 
 func _send_now(peer: int, method: StringName, args: Array) -> void:
 	var size: int = var_to_bytes(args).size()
+	# 按事件边界拆分装饰特效，避免同帧多人施法产生很大的不可靠数据包。
+	if method == &"rpc_fx" and size > 1200 and args[0].size() > 1:
+		var mid := int(args[0].size() / 2)
+		_send_now(peer, method, [args[0].slice(0, mid)])
+		_send_now(peer, method, [args[0].slice(mid)])
+		return
 	var droppable: bool = DROPPABLE_RPCS.has(method)
+	var connected := multiplayer.get_peers()
 	for p: int in (_slot_by_peer.keys() if peer == 0 else [peer]):
+		if p not in connected or _rtc_closing(p):
+			print_verbose("[Net.Send] skipped disconnected peer=%d method=%s" % [p, method])
+			continue
 		# 预算控制：可丢弃的消息检查预算，超出则跳过
 		var budget: PerPeerBudget = _peer_budgets.get(p)
 		if budget != null and method in [&"rpc_world", &"rpc_players", &"rpc_deaths"]:
@@ -261,7 +277,22 @@ func _send_now(peer: int, method: StringName, args: Array) -> void:
 			continue
 		_bytes_out += size
 		_bytes_by_method[method] = int(_bytes_by_method.get(method, 0)) + size
-		callv("rpc_id", [p, method] + args)
+		var err: int = callv("rpc_id", [p, method] + args)
+		if err != OK:
+			push_warning("[Net.Send] peer=%d method=%s err=%d" % [p, method, err])
+
+
+## WebRTC 通道可能先于 peer_disconnected 进入关闭状态。
+func _rtc_closing(peer: int) -> bool:
+	var rtc := multiplayer.multiplayer_peer as WebRTCMultiplayerPeer
+	if rtc == null:
+		return false
+	if not rtc.has_peer(peer):
+		return true
+	for ch: Variant in rtc.get_peer(peer).get("channels", []):
+		if ch is WebRTCDataChannel and ch.get_ready_state() in [WebRTCDataChannel.STATE_CLOSING, WebRTCDataChannel.STATE_CLOSED]:
+			return true
+	return false
 
 
 ## WebRTC：发给 peer 的所有数据通道里还没发出去的字节数（ENet 返回 0）。
@@ -437,7 +468,7 @@ func rpc_hello(token: String, display: String, char_id: String = CharacterCatalo
 	else:
 		player.ai_controlled = false
 		player.bot = null
-		player.move_override = Vector3.ZERO
+		player.reset_remote_input()
 		_disconnect_timers.erase(slot)
 	player.display_name = display
 	print("[net] %s slot=%d peer=%d %s" % [display, slot, peer, "reconnected" if reconnect else "joined"])
@@ -528,9 +559,11 @@ func _on_peer_disconnected(peer: int) -> void:
 	if slot < 0 or int(_peer_by_slot.get(slot, 0)) != peer:
 		return
 	_peer_by_slot.erase(slot)
+	_outbox = _outbox.filter(func(item: Array) -> bool: return item[1] != peer)
 	var player: CharacterBody3D = players_by_slot.get(slot)
 	if player == null:
 		return
+	player.reset_remote_input()
 	player.ai_controlled = true
 	player.bot = PlayerBot.new()
 	_disconnect_timers[slot] = DISCONNECT_GRACE
@@ -808,8 +841,10 @@ func _apply_players(states: Array, snap: bool) -> void:
 		if st.size() > 21:
 			p.net_speed_mult = st[21]
 		if is_me:
-			p.server_ack(st[11], st[2])
-			_max_correction = maxf(_max_correction * 0.99, p.last_prediction_error)
+			if not snap and p.server_ack(st[11], st[2]):
+				_max_correction = maxf(_max_correction * 0.99, p.last_prediction_error)
+				if test_snapshot.is_valid():
+					_prediction_samples.append(p.last_prediction_error)
 			p.net_target_position = st[2]
 			if snap:
 				p.global_position = st[2]
@@ -819,6 +854,8 @@ func _apply_players(states: Array, snap: bool) -> void:
 			p.ai_controlled = st[10]
 			p.net_target_position = st[2]
 			p.net_target_rotation = st[3]
+	if test_snapshot.is_valid():
+		test_snapshot.call(states, [])
 	for slot: int in players_by_slot.keys():
 		if not seen.has(slot) and slot != my_slot:
 			players_by_slot[slot].queue_free()
@@ -862,6 +899,8 @@ func _apply_world(w: Array) -> void:
 		p.stats.passives = passives
 		p.stats.equipment_enhance = loadouts[slot][2] if loadouts[slot].size() > 2 else {}
 		p.stats.refresh_quality_bonus()
+	if test_snapshot.is_valid():
+		test_snapshot.call([], w)
 	_apply_pickups(w[8])
 	# Boss竞技场状态同步
 	if w.size() > 9 and not w[9].is_empty():
@@ -913,7 +952,7 @@ func debug_text() -> String:
 		"上行 %.1f KB/s  下行 %.1f KB/s" % [_rate_out / 1024.0, _rate_in / 1024.0],
 	]
 	if is_client():
-		lines.append("往返 %.0f ms  预测误差 %.2f m  敌人视图 %d" % [ping_ms, _max_correction,
+		lines.append("往返 %.0f ms  近期预测误差峰值 %.2f m  敌人视图 %d" % [ping_ms, _max_correction,
 				enemy_views.count() if enemy_views else 0])
 	# 主机：显示各 RPC 发送速率（找出流量瓶颈）
 	if is_host() and not _rate_by_method.is_empty():
@@ -952,8 +991,10 @@ func report() -> Dictionary:
 		for id: String in p.ability_system.pool():
 			levels.append(p.ability_system.get_level(id))
 		players[str(slot)] = {"pos": [p.global_position.x, p.global_position.z], "hp": p.stats.health,
-			"dead": p.is_dead, "skills": levels, "slots": p.ability_system.equipped.duplicate(), "equip": p.stats.equipment.size(), "ai": p.ai_controlled}
+			"input_seq": p.net_input_seq, "dead": p.is_dead, "skills": levels, "slots": p.ability_system.equipped.duplicate(), "equip": p.stats.equipment.size(), "ai": p.ai_controlled}
 	var boss: Dictionary = spawner.get_boss_info()
+	var samples := _prediction_samples
+	_prediction_samples = []
 	return {
 		"arena": BossArenaConfig.is_arena_mode, "skipped": _dropped_sends,
 		"role": "host" if is_host() else "client", "slot": my_slot, "welcomed": welcomed,
@@ -961,6 +1002,6 @@ func report() -> Dictionary:
 		"kills": spawner.kills, "enemies": spawner.get_enemy_count(),
 		"enemy_views": enemy_views.count() if enemy_views else -1,
 		"boss_hp": boss.get("hp", -1.0), "boss_phase": boss.get("phase", 0), "players": players,
-		"ping": ping_ms, "pred_error": _max_correction, "fps": Engine.get_frames_per_second(), "kb_in": _rate_in / 1024.0, "kb_out": _rate_out / 1024.0,
+		"ping": ping_ms, "pred_error": _max_correction, "ack_errors": samples, "fps": Engine.get_frames_per_second(), "kb_in": _rate_in / 1024.0, "kb_out": _rate_out / 1024.0,
 		"rpc_rates": _rate_by_method.duplicate(),
 	}

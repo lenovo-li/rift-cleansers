@@ -18,3 +18,28 @@ func test_playable_rigs() -> String:
 		if rig.size() < 4:
 			return "missing rig parts: " + id
 	return ""
+
+
+func test_skeletal_hierarchy_and_interruptions() -> String:
+	for id in CharacterCatalog.ids():
+		var owner := MeshInstance3D.new()
+		var rig := PlayerRig.new()
+		rig.archetype = id
+		rig.build(owner, ModelLibrary.rig(CharacterCatalog.get_def(id).model), func(_mesh): return [])
+		var sk := rig.skeleton
+		var valid := sk.get_bone_count() == (16 if id in ["iron_guard", "shadow_walker"] else 11)
+		for joint in rig.parts:
+			var index := sk.find_bone(joint)
+			valid = valid and sk.get_bone_name(sk.get_bone_parent(index)) == PlayerRig.PARENT[joint]
+		for action in PlayerRig.ACTIONS:
+			rig.play(action)
+			for step in 8:
+				rig.update(0.021, step * 0.6, 0.85, 0, 0)
+				for i in sk.get_bone_count():
+					var pose := sk.get_bone_global_pose(i)
+					valid = valid and pose.is_finite() and is_equal_approx(pose.basis.determinant(), 1.0)
+		rig.update(0.02, 0, 0, 0, 1)
+		owner.free()
+		if not valid or rig.is_playing():
+			return "incorrect skeleton or interrupted action: " + id
+	return ""

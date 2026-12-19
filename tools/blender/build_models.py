@@ -45,13 +45,26 @@ KITS = {
 
 # 可动角色：额外导出 <名字>_rig.glb，每个 lp.group 分组一个网格，原点在关节（Blender 坐标，+x 为角色左侧）。
 # 长袍角色没有 leg 分组，Godot 端按有无分组自动跳过。
+def hero_joints(shoulder, hip=None):
+    joints = {"body": (0, 0, .9), "head": (0, 0, 1.5), "mantle": (0, -.17, 1.49)}
+    for side, s in [("l", 1), ("r", -1)]:
+        joints["arm_"+side] = (shoulder*s, 0, 1.38)
+        joints["elbow_"+side] = ((shoulder+.045)*s, 0, 1.12)
+        joints["hand_"+side] = ((shoulder+.04)*s, .15, .846)
+        if hip:
+            joints["leg_"+side] = (hip*.84*s, 0, .88)
+            joints["shin_"+side] = (hip*s, .04, .48)
+            joints["foot_"+side] = (hip*1.11*s, -.01, .11)
+    if not hip:
+        joints["robe"] = (0, 0, .9)
+    return joints
+
+
 RIGS = {
-    "iron_guard": {"body": (0, 0, 0.9), "head": (0, 0, 1.5), "arm_l": (0.44, 0, 1.4), "arm_r": (-0.44, 0, 1.4),
-                   "leg_l": (0.2, 0, 0.82), "leg_r": (-0.2, 0, 0.82)},
-    "elementalist": {"body": (0, 0, 0.9), "head": (0, 0, 1.48), "arm_l": (0.3, 0, 1.4), "arm_r": (-0.3, 0, 1.4)},
-    "shadow_walker": {"body": (0, 0, 0.9), "head": (0, 0, 1.45), "arm_l": (0.3, 0, 1.36), "arm_r": (-0.3, 0, 1.36),
-                      "leg_l": (0.14, 0, 0.84), "leg_r": (-0.14, 0, 0.84)},
-    "cleric": {"body": (0, 0, 0.9), "head": (0, 0, 1.5), "arm_l": (0.32, 0, 1.38), "arm_r": (-0.32, 0, 1.38)},
+    "iron_guard": hero_joints(.43, .19),
+    "elementalist": hero_joints(.30),
+    "shadow_walker": hero_joints(.30, .143),
+    "cleric": hero_joints(.329),
 }
 
 

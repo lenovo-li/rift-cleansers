@@ -44,6 +44,7 @@ def line(points, r=0.009, color=GOLD):
 
 def mantle(width, length, color, split=False):
     """Draped, scalloped back panels with contrasting embroidered hems."""
+    lp.group("mantle")
     for i in range(-3, 4):
         k = i / 3
         z = 1.52 - length + (0.15 if split and not i else 0.09*abs(k))
@@ -66,19 +67,24 @@ def legs(w, metal):
     for s in (-1,1):
         lp.group("leg_l" if s > 0 else "leg_r")
         x = w*s
-        lp.limb([(x*0.84,0,0.88),(x,0.04,0.48),(x*1.11,-0.01,0.11)], [0.106,0.092,0.072], INK)
+        lp.capsule((x*0.84,0,0.88),(x,0.04,0.48),0.106,INK,radius2=0.092,seg=10)
+        lp.cyl((x,0,0.55),0.108,0.026,BRASS,verts=10)
+        lp.group("shin_l" if s > 0 else "shin_r")
+        lp.capsule((x,0.04,0.48),(x*1.11,-0.01,0.11),0.092,INK,radius2=0.072,seg=10)
         lp.lathe((x*1.07,0,0),[(0.09,0.09),(0.087,0.19),(0.117,0.38),(0.10,0.435)],metal,seg=10)
-        lp.box((x*1.11,0.045,0.072),(0.19,0.32,0.136),MAIL,bevel=0.045)
-        lp.box((x*1.11,0.05,0.028),(0.20,0.33,0.05),INK,bevel=0.014)
-        for z,r in [(0.16,0.091),(0.36,0.119),(0.55,0.108)]:
+        for z,r in [(0.16,0.091),(0.36,0.119)]:
             lp.cyl((x*1.07,0,z),r,0.026,BRASS,verts=10)
         jewel(x,0.135,0.45,0.083,0.127,metal)
+        lp.group("foot_l" if s > 0 else "foot_r")
+        lp.box((x*1.11,0.045,0.072),(0.19,0.32,0.136),MAIL,bevel=0.045)
+        lp.box((x*1.11,0.05,0.028),(0.20,0.33,0.05),INK,bevel=0.014)
     lp.group("body")
 
 
 def breast(w, metal, gem, cloth, robe=False):
     lp.group("body")
     if robe:
+        lp.group("robe")
         lp.lathe((0,0,0),[(0.39,0.03),(0.394,0.12),(0.315,0.54),(0.205,1.04)],cloth,
                  seg=32,wobble=0.095)
         for z,r in [(0.055,0.401),(0.115,0.397),(0.14,0.39)]:
@@ -90,6 +96,7 @@ def breast(w, metal, gem, cloth, robe=False):
             plate((0,0,0),[(-0.075,0.42),(0.075,0.42),(0.12,-0.30),(0,-0.46),(-0.12,-0.30)],
                   SILK, team=True)
             jewel(0,0.026,-0.18,0.045,0.14,gem)
+    lp.group("body")
     lp.lathe((0,0,0),[(0.23,0.76),(0.20,0.95),(0.22,1.1),(w,1.31),(w*0.86,1.44),(0.13,1.52)],
              MAIL,scale=(1,0.74,1))
     for i in range(3):
@@ -118,14 +125,18 @@ def arms(w, metal, gem, heavy=False):
     for s in (-1,1):
         lp.group("arm_l" if s>0 else "arm_r")
         x=s*w
-        lp.limb([(x,0,1.38),(x+s*0.045,0,1.12),(x+s*0.04,0.15,0.87)], [0.096,0.08,0.066], INK)
+        lp.capsule((x,0,1.38),(x+s*0.045,0,1.12),0.096,INK,radius2=0.08,seg=10)
+        lp.group("elbow_l" if s>0 else "elbow_r")
+        lp.capsule((x+s*0.045,0,1.12),(x+s*0.04,0.15,0.87),0.08,INK,radius2=0.066,seg=8)
         with lp.frame((x+s*0.04,0.08,1.0),(31,0,0)):
             lp.cyl((0,0,0),0.079,0.235,metal,radius2=0.098,verts=10)
             for z,r in [(-0.1,0.085),(0.085,0.103)]:
                 lp.cyl((0,0,z),r,0.032,GOLD,verts=10)
+        lp.group("hand_l" if s>0 else "hand_r")
         lp.ball((x+s*0.04,0.15,0.846),(0.077,0.079,0.095),MAIL)
         for i in range(3):
             lp.box((x+s*0.04,0.219,0.80+i*0.036),(0.106,0.047,0.028),metal,bevel=0.009)
+        lp.group("arm_l" if s>0 else "arm_r")
         r = 0.235 if heavy else 0.154
         with lp.frame((x,0,1.39),(0,s*18,0)):
             for i in range(3):
@@ -172,7 +183,7 @@ def iron_guard():
     for i in range(4):
         lp.tube([(0,0.06,1.867),(0,-0.043,2.025),(0,-0.20,2.005-i*0.04),
                  (0.024*i,-0.41,1.74-i*0.084)],[0.034,0.06,0.061,0.003],(0.76,0.085,0.11),seg=7)
-    lp.group("arm_l")
+    lp.group("hand_l")
     with lp.frame((0.55,0.345,0.96),(0,0,-18)):
         shape=[(0,0.604),(0.365,0.454),(0.328,0.015),(0.228,-0.305),(0,-0.624),
                (-0.228,-0.305),(-0.328,0.015),(-0.365,0.454)]
@@ -188,7 +199,7 @@ def iron_guard():
                 lp.ball((s*(0.323-0.009*j),0.056,0.40-j*0.115),(0.016,0.016,0.016),EDGE)
         for z in (-0.29,0.39):
             jewel(0,0.114,z,0.022,0.041,GOLD)
-    lp.group("arm_r")
+    lp.group("hand_r")
     with lp.frame((-0.47,0.15,0.85),(-31,-14,0)):
         lp.cyl((0,0,0.17),0.036,0.99,MAIL)
         for z in (-0.31,-0.12,0.11,0.43,0.517):
@@ -203,7 +214,7 @@ def iron_guard():
 
 
 def staff(x, color, sun=False):
-    lp.group("arm_r")
+    lp.group("hand_r")
     with lp.frame((x,0.155,0.842),(-7,-9,0)):
         lp.cyl((0,0,0.15),0.03,1.91,MAIL,verts=10)
         for z in (-0.76,-0.65,-0.1,0.14,0.68,0.83,0.98):
@@ -228,11 +239,12 @@ def elementalist():
     for z,r in [(1.866,0.21),(1.916,0.194)]:
         lp.torus((0,0,z),r,0.012,GOLD)
     jewel(0,0.216,1.918,0.042,0.076,ICE)
+    lp.group("robe")
     for i in range(6):
         with lp.frame((0,0,0),(0,0,i*60)):
             jewel(0,0.382,0.229,0.026,0.067,ICE)
     staff(-0.34,ICE)
-    lp.group("arm_l")
+    lp.group("hand_l")
     lp.ball((0.384,0.323,0.85),(0.081,0.081,0.081),ICE,ao=0)
     lp.torus((0.384,0.323,0.85),0.123,0.008,GOLD,rot=(42,14,0))
 
@@ -242,6 +254,7 @@ def shadow_walker():
     mantle(0.245,1.153,(0.29,0.098,0.35),True)
     breast(0.259,INK,VIOLET,MAIL)
     arms(0.3,MAIL,VIOLET)
+    lp.group("body")
     with lp.frame((0,0.265,1.25),(5,0,0)):
         for i in range(3):
             line([(-0.23, -0.08, 1.436-1.25-i*0.026), (0,0,0.06-i*0.029),
@@ -250,7 +263,7 @@ def shadow_walker():
     lp.tube([(0,0.045,1.67),(0,-0.052,1.794),(0,-0.18,1.76),(0,-0.369,1.55)],
             [0.177,0.18,0.131,0.006],(0.192,0.13,0.278))
     for s in (-1,1):
-        lp.group("arm_l" if s>0 else "arm_r")
+        lp.group("hand_l" if s>0 else "hand_r")
         with lp.frame((s*0.346,0.156,0.848),(13*s,0,-s*43)):
             lp.cyl((0,0,0),0.025,0.32,INK,rot=(90,0,0))
             lp.box((0,0.141,0),(0.222,0.034,0.047),GOLD,bevel=0.012)
@@ -276,7 +289,7 @@ def cleric():
             lp.blade((s*0.145,-0.21,1.375-j*0.072),0.579-j*0.035,0.158,0.068,
                      PEARL if j%2==0 else GOLD,rot=(108,s*(38+12*j),0),tip=0.69,curve=s*0.084)
     staff(-0.372,FIRE,True)
-    lp.group("arm_l")
+    lp.group("hand_l")
     with lp.frame((0.37,0.18,0.864),(0,0,-24)):
         lp.box((0,0,0),(0.281,0.128,0.386),GOLD,bevel=0.021)
         lp.box((0,0.046,0),(0.266,0.074,0.359),MAIL,bevel=0.01)

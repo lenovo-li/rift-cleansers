@@ -31,4 +31,17 @@ func _run() -> void:
 		await process_frame
 	var err := root.get_texture().get_image().save_png(out.path_join("lineup.png"))
 	print("[Art.Lineup] heroes=%d save=%d" % [idx, err])
+	for view in bg.get_children():
+		view.set_process(false)
+		for child in view._view.get_children():
+			if child is Camera3D:
+				child.fov = 46
+		var action: String = {"iron_guard": "bash", "shadow_walker": "swing",
+				"cleric": "raise", "elementalist": "cast"}[view._id]
+		view._rig.play(action)
+		for step in (4 if action == "bash" else 10):
+			view._rig.update(1.0 / 60.0, 0, 0, 0, 0)
+	await process_frame
+	await process_frame
+	err |= root.get_texture().get_image().save_png(out.path_join("actions.png"))
 	quit(0 if err == OK and idx == 4 else 1)

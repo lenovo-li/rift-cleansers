@@ -1,9 +1,12 @@
 class_name PlayerRig extends RefCounted
-## 可动角色：把 <model>_rig.glb 的分组网格（body / head / arm_l / arm_r / leg_l / leg_r）挂在玩家的 "Mesh" 节点下，
-## 每帧按跑动相位摆腿、摆臂，并叠加动作姿势（挥砍、盾击、施法、举手、旋转、砸地）。
-## 头和手臂是躯干的子节点，躯干前倾 / 扭腰时一起动；腿挂在根节点上，保持落地。
-## 纯表现：各端按自己看到的位移和收到的 pose 事件计算，不走网络同步。
-## 约定：Godot 里角色前方 -Z，+X 是角色左侧（arm_l 持盾 / 副手），arm_r 持武器。
+## 刚性骨骼绑定。只同步动作事件，远端用本地位移解算步态。
+## +X 为盾手，-Z 为前方。骨骼顺序保证父级先于子级。
+const PARENT := {
+	"body": "hips", "robe": "hips", "mantle": "body", "head": "body",
+	"arm_l": "body", "arm_r": "body", "elbow_l": "arm_l", "elbow_r": "arm_r",
+	"hand_l": "elbow_l", "hand_r": "elbow_r", "leg_l": "hips", "leg_r": "hips",
+	"shin_l": "leg_l", "shin_r": "leg_r", "foot_l": "shin_l", "foot_r": "shin_r",
+}
 
 ## 动作 -> 默认时长（秒）
 const ACTIONS: Dictionary = {
@@ -12,7 +15,10 @@ const ACTIONS: Dictionary = {
 
 var parts: Dictionary = {}  # 分组名 -> MeshInstance3D
 var has_legs: bool = false
-var _rest: Dictionary = {}  # 分组名 -> 静止时的局部位置
+var skeleton: Skeleton3D
+var _bone := {}
+var _sway := 0.0
+var _sway_speed := 0.0
 var _action: String = ""
 var _action_t: float = 0.0
 var _action_len: float = 1.0
@@ -24,33 +30,44 @@ var _previous := {}
 ## 在 root（玩家的 "Mesh" 节点）下按拆件建出各部分。rig 为 ModelLibrary.rig() 的结果。
 ## materials(mesh) 返回该网格每个表面的材质数组。
 func build(root: MeshInstance3D, rig: Dictionary, materials: Callable) -> void:
-	var body_joint: Vector3 = rig["body"][1] if rig.has("body") else Vector3.ZERO
-	for key: String in ["body", "leg_l", "leg_r", "head", "arm_l", "arm_r"]:
+	skeleton = Skeleton3D.new()
+	skeleton.name = "Skeleton3D"
+	root.add_child(skeleton)
+	_bone["hips"] = skeleton.add_bone("hips")
+	var origins := {"hips": Vector3(0, 0.9, 0)}
+	skeleton.set_bone_rest(0, Transform3D(Basis.IDENTITY, origins.hips))
+	for key: String in PARENT:
 		if not rig.has(key):
 			continue
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.name = key
+		var parent: String = PARENT[key]
+		var index := skeleton.add_bone(key)
+		_bone[key] = index
+		origins[key] = rig[key][1]
+		skeleton.set_bone_parent(index, _bone[parent])
+		skeleton.set_bone_rest(index, Transform3D(Basis.IDENTITY, origins[key] - origins[parent]))
+		var socket := BoneAttachment3D.new()
+		socket.name = key
+		skeleton.add_child(socket)
+		socket.bone_idx = index
+		var mi := MeshInstance3D.new()
 		mi.mesh = rig[key][0]
 		var mats: Array = materials.call(mi.mesh)
 		for i in mats.size():
 			mi.set_surface_override_material(i, mats[i])
-		var joint: Vector3 = rig[key][1]
-		var holder: Node3D = root
-		if key in ["head", "arm_l", "arm_r"] and parts.has("body"):
-			holder = parts["body"]
-			joint -= body_joint
-		holder.add_child(mi)
-		mi.position = joint
+		socket.add_child(mi)
 		parts[key] = mi
-		_rest[key] = joint
+	skeleton.reset_bone_poses()
 	has_legs = parts.has("leg_l") and parts.has("leg_r")
+	print_verbose("[Survive.Rig] build hero=%s bones=%d" % [archetype, skeleton.get_bone_count()])
 
 
 func play(action: String, duration: float = -1.0) -> void:
+	if not ACTIONS.has(action) or not is_instance_valid(skeleton):
+		return
 	_previous.clear()
-	for key in parts:
-		_previous[key] = parts[key].rotation
-	_blend = 0.85 if action == "bash" else 0.0
+	for key in _bone:
+		_previous[key] = skeleton.get_bone_pose_rotation(_bone[key])
+	_blend = 0.82 if action == "bash" else 0.0
 	_action = action
 	_action_len = maxf(0.05, duration if duration > 0.0 else float(ACTIONS.get(action, 0.4)))
 	_action_t = 0.0
@@ -61,14 +78,14 @@ func is_playing() -> bool:
 
 
 ## 每帧：phase 跑动相位，run 0-1 跑动强度，punch 受击 0-1，down 倒地 0-1。
-func update(delta: float, phase: float, run: float, punch: float, down: float) -> void:
+func update(delta: float, phase: float, run: float, punch: float, down: float, dash := false) -> void:
 	if parts.is_empty():
 		return
 	var swing: float = sin(phase) * run
 	# 基础：走跑时手脚交替摆动；静止时手臂自然下垂轻晃
-	var leg: float = swing * 0.75
-	var arm_l: Vector3 = Vector3(-swing * 0.55, 0, 0)
-	var arm_r: Vector3 = Vector3(swing * 0.55, 0, 0)
+	var leg: float = swing * 0.56
+	var arm_l: Vector3 = Vector3(-swing * 0.38, 0, 0)
+	var arm_r: Vector3 = Vector3(swing * 0.38, 0, 0)
 	var body: Vector3 = Vector3(0, sin(phase) * 0.08 * run, 0)  # 跑动时扭腰
 	var head: Vector3 = Vector3(0, -body.y * 0.8, 0)
 	var idle := (1.0 - run) * (1.0 - down)
@@ -103,9 +120,43 @@ func update(delta: float, phase: float, run: float, punch: float, down: float) -
 		arm_l.z += down * 1.1
 		arm_r.z -= down * 0.9
 		leg = lerpf(leg, 0.3, down)
+	var t := clampf((_action_t + delta) / _action_len, 0.0, 1.0)
+	var weight := sin(t * PI) if is_playing() else 0.0
+	var spin := t * maxf(1, roundf(_action_len * 9.0 / TAU)) * TAU if _action == "spin" else 0.0
+	var crouch := smoothstep(0.26, 0.53, t) * (1.0 - smoothstep(0.57, 1.0, t)) if _action == "slam" else 0.0
+	var drive := 1.0 if dash else run
+	_pose("hips", Vector3(0, spin - 0.09 * swing, -swing * 0.033))
+	# A critically damped response keeps fabric behind the shoulders on abrupt stops.
+	var goal := -0.43 * drive + 0.055 * sin(phase - 0.75) - 0.19 * punch
+	var step := minf(delta, 0.05)
+	var offset := _sway - goal
+	var rate := _sway_speed + 12.0 * offset
+	_sway = goal + (offset + rate * step) * exp(-12.0 * step)
+	_sway_speed = (_sway_speed - 12.0 * rate * step) * exp(-12.0 * step)
+	_pose("mantle", Vector3(_sway, -body.y * 0.5, -0.065 * swing))
+	_pose("robe", Vector3(-drive * 0.13, 0.05 * swing, 0.035 * swing))
+	for side in ["l", "r"]:
+		var sign_x := 1.0 if side == "l" else -1.0
+		var bend := 0.06 + drive * (0.35 - 0.18 * swing * sign_x)
+		var wrist := -bend * 0.7
+		if _action == "cast" or _action == "raise" or _action == "roar":
+			bend += 0.32 * weight
+			var lift := _ease_out(minf(t / (0.3 if _action == "cast" else 0.35), 1.0))
+			lift *= 1.0 - smoothstep(0.7, 1.0, t)
+			var angle := 1.8 if _action == "cast" else 2.64
+			wrist -= angle * lift if side == "r" else 0.37 * weight
+		elif _action == "bash" and side == "l":
+			wrist -= 1.03 * (1.0 - smoothstep(0.1, 0.7, t))
+		elif _action in ["swing", "swing_l", "slam"]:
+			bend += 0.69 * sin(PI * minf(t / 0.55, 1.0))
+			wrist += 0.43 * sin(t * TAU)
+		_pose("elbow_" + side, Vector3(bend, 0, 0))
+		_pose("hand_" + side, Vector3(wrist, 0, 0))
+	if dash:
+		arm_l.x -= 0.5
+		arm_r.x -= 0.64
 	if not _action.is_empty():
 		_action_t += delta
-		var t: float = clampf(_action_t / _action_len, 0.0, 1.0)
 		_apply_action(t, arm_l, arm_r, body, head)
 		if _action_t >= _action_len:
 			_action = ""
@@ -115,8 +166,26 @@ func update(delta: float, phase: float, run: float, punch: float, down: float) -
 		_pose("body", body)
 		_pose("head", head)
 	if has_legs:
-		_pose("leg_l", Vector3(leg, 0, 0))
-		_pose("leg_r", Vector3(-leg, 0, 0))
+		# Positive X brings the thigh forward. Knee flexion draws the heel back.
+		var fold := 0.52 * crouch + 0.34 * down
+		var lowest := 0.9
+		for side in ["l", "r"]:
+			var sign_x := 1.0 if side == "l" else -1.0
+			var recovery := maxf(0.0, cos(phase) * sign_x)
+			var knee := fold + run * (0.09 + 0.92 * recovery * recovery)
+			var thigh := sign_x * leg + knee * 0.48
+			if dash:
+				thigh = sign_x * 0.54
+				knee = 0.53
+			_pose("leg_" + side, Vector3(thigh, 0, 0))
+			_pose("shin_" + side, Vector3(-knee, 0, 0))
+			_pose("foot_" + side, Vector3(knee - thigh - recovery * run * 0.32, 0, 0))
+			var foot := skeleton.get_bone_global_pose(_bone["foot_" + side])
+			lowest = minf(lowest, foot.origin.y)
+		# Anchor the stance foot, retaining the root transform for gameplay and networking.
+		var hips := skeleton.get_bone_pose_position(0)
+		hips.y = clampf(hips.y + 0.11 - lowest, 0.72, 0.96)
+		skeleton.set_bone_pose_position(0, hips)
 
 
 ## 动作姿势叠加到基础姿势上。t 为动作进度 0-1；各动作末尾自然回到基础姿势。
@@ -127,12 +196,12 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 			# 举到身后上方 → 向前劈下 → 收回；同时扭腰
 			var a: float
 			if t < 0.25:
-				a = lerpf(0.0, -2.3, _ease_out(t / 0.25))
+				a = lerpf(0.0, -0.95, _ease_out(t / 0.25))
 			elif t < 0.55:
-				a = lerpf(-2.3, 1.3, _ease_in((t - 0.25) / 0.3))
+				a = lerpf(-0.95, 1.3, _ease_in((t - 0.25) / 0.3))
 			else:
 				a = lerpf(1.3, 0.0, _ease_out((t - 0.55) / 0.45))
-			var twist: float = lerpf(-0.35, 0.45, smoothstep(0.2, 0.5, t)) * back
+			var twist: float = lerpf(-0.65, 0.82, smoothstep(0.2, 0.5, t)) * back
 			if _action == "swing":
 				arm_r = Vector3(a, 0, -0.15)
 				body.y += twist
@@ -169,16 +238,16 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 				a = lerpf(2.8, 0.9, _ease_in((t - 0.35) / 0.2))
 			else:
 				a = lerpf(0.9, 0.0, _ease_out((t - 0.55) / 0.45))
-			arm_l = Vector3(a, 0, 0.2)
-			arm_r = Vector3(a, 0, -0.2)
-			body.x -= (0.45 if t > 0.35 else -0.1) * sin(minf(t, 0.8) / 0.8 * PI)
+			arm_l = arm_l.lerp(Vector3(a, 0, 0.2), back)
+			arm_r = arm_r.lerp(Vector3(a, 0, -0.2), back)
+			body.x -= lerpf(-0.12, 0.57, smoothstep(0.3, 0.54, t)) * sin(t * PI)
 		"spin":
 			# 旋风：身体持续自转、双臂平展
 			var k: float = minf(t / 0.1, 1.0) * back
-			body.y += t * maxf(1, roundf(_action_len * 9.0 / TAU)) * TAU
-			arm_l = Vector3(0.3, 0, 1.3 * k)
-			arm_r = Vector3(0.3, 0, -1.3 * k)
-			head.y -= body.y  # 头朝前，只转身体
+			body.y += 0.31 * k
+			arm_l = arm_l.lerp(Vector3(0.3, 0, 1.3), k)
+			arm_r = arm_r.lerp(Vector3(0.3, 0, -1.3), k)
+			head.y -= body.y * 0.55
 	_pose("arm_l", arm_l)
 	_pose("arm_r", arm_r)
 	_pose("body", body)
@@ -186,13 +255,13 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 
 
 func _pose(key: String, rot: Vector3) -> void:
-	var mi: MeshInstance3D = parts.get(key)
-	if mi != null:
-		if _blend < 1.0 and _previous.has(key):
-			var from: Vector3 = _previous[key]
-			var k := smoothstep(0.0, 1.0, _blend)
-			rot = Vector3(lerp_angle(from.x, rot.x, k), lerp_angle(from.y, rot.y, k), lerp_angle(from.z, rot.z, k))
-		mi.rotation = rot
+	if not _bone.has(key):
+		return
+	var target := Quaternion.from_euler(rot)
+	if _blend < 1.0 and _previous.has(key):
+		var from: Quaternion = _previous[key]
+		target = from.slerp(target, smoothstep(0.0, 1.0, _blend))
+	skeleton.set_bone_pose_rotation(_bone[key], target.normalized())
 
 
 static func _ease_out(x: float) -> float:

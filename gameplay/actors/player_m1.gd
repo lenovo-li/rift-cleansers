@@ -183,7 +183,7 @@ func _process(delta: float) -> void:
 
 
 ## 程序化身体动作：按实际位移速度计算——跑动时上下颠、前倾、左右轻摆，落步扬尘；
-## 冲刺（闪避/冲锋）时拉长并留残影；受击缩一下；倒地侧躺。静止时轻微呼吸。
+## 冲刺时压低身体并留残影，受击后仰；倒地侧躺。静止时轻微呼吸。
 func _animate_body(delta: float) -> void:
 	if _mesh == null or delta <= 0.0:
 		return
@@ -197,7 +197,7 @@ func _animate_body(delta: float) -> void:
 	var dashing: bool = speed > move_speed * 1.8
 	# 步频随速度变化；每半个周期落一次脚
 	var prev_phase: float = _anim_phase
-	_anim_phase += delta * (4.0 + 7.0 * run) if run > 0.05 else delta * 1.5
+	_anim_phase += minf(speed * delta, 0.5) * 3.35 if run > 0.05 else delta * 1.5
 	var local_vel: Vector3 = global_transform.basis.inverse() * _anim_vel
 	# 前方是 -Z：向前跑时 local_vel.z < 0，绕 X 轴负向旋转 = 头向前倾
 	var lean_target: float = 0.0 if dashing else clampf(local_vel.z / maxf(move_speed, 1.0), -1.0, 1.0) * 0.16
@@ -216,12 +216,17 @@ func _animate_body(delta: float) -> void:
 	var squash: float = _anim_punch * 0.18
 	var sy: float = 1.0 + breathe + stretch * 0.4 - squash - bob * 0.3
 	var sxz: float = 1.0 - breathe * 0.5 - stretch * 0.25 + squash * 0.6
+	if _rig != null:
+		bob = 0.0 if _rig.has_legs else 0.042 * run * absf(sin(_anim_phase))
+		sy = 1.0
+		sxz = 1.0
+		stretch = 0.0
 	_mesh.position = _mesh_base + Vector3(0, bob + _anim_down * 0.2, 0)
 	_mesh.rotation = Vector3(_anim_lean - (0.35 if dashing else 0.0),
 			0.0, _anim_roll + sin(_anim_phase) * 0.05 * run + _anim_down * 1.45)
 	_mesh.scale = Vector3(sxz, sy, sxz * (1.0 + stretch))
 	if _rig != null:
-		_rig.update(delta, _anim_phase, 0.0 if dashing else run, _anim_punch, _anim_down)
+		_rig.update(delta, _anim_phase, 0.0 if dashing else run, _anim_punch, _anim_down, dashing)
 	if not VfxKit.enabled():
 		return
 	# 落步扬尘（每落一脚一次，速度够快才有）

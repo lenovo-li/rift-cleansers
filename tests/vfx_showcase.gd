@@ -11,7 +11,7 @@ var _player: Node = null
 var _skills: Array[String] = []
 var _index: int = -1
 var _t: float = 0.0
-var _shots: Array[float] = [0.15, 0.5]
+var _shots: Array[float] = [0.15, 0.5, 0.91, 1.35]
 var _shot_i: int = 0
 var _attack_t: float = 0.0
 class ErrorLog extends Logger:

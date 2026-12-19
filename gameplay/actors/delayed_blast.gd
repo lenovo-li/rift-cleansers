@@ -23,16 +23,14 @@ func setup(p_radius: float, p_damage: float, p_fuse: float, p_source_name: Strin
 
 func _ready() -> void:
 	add_to_group("danger")  # 机器人躲避（PlayerBot._evade）
-	add_child(_disc(radius, Color(color, 0.18), 0.03))
-	_fill = _disc(radius, color, 0.05)
-	_fill.scale = Vector3(0.05, 1, 0.05)
+	_fill = preload("res://presentation/danger_marker.gd").new(radius, color, true)
 	add_child(_fill)
 
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
-	var k: float = clampf(_elapsed / fuse, 0.05, 1.0)
-	_fill.scale = Vector3(k, 1, k)
+	var k: float = clampf(_elapsed / maxf(fuse, 0.001), 0.0, 1.0)
+	_fill.set_instance_shader_parameter("progress", k)
 	if _elapsed < fuse:
 		return
 	if not visual_only:
@@ -45,20 +43,3 @@ func _physics_process(delta: float) -> void:
 ## 距离爆炸还剩多少秒（机器人判断来不及走出去时翻滚）。
 func time_left() -> float:
 	return fuse - _elapsed
-
-
-static func _disc(r: float, color: Color, y: float) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = r
-	cyl.bottom_radius = r
-	cyl.height = 0.03
-	cyl.radial_segments = 24
-	mi.mesh = cyl
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	mi.position.y = y
-	return mi

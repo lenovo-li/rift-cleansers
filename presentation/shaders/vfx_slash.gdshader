@@ -22,10 +22,11 @@ void fragment() {
 		body = smoothstep(head - tail, head, u) * (1.0 - smoothstep(head, head + 0.06, u));
 	}
 	float scroll = TIME * (progress < 0.0 ? 1.6 : 0.4);
-	float streak = texture(noise_tex, vec2(u * 2.5 - scroll, v * 0.6)).r;
-	float edge = pow(v, 3.0);
-	float core = edge * 1.6 + streak * 0.55 * v;
-	vec3 col = mix(tint.rgb, vec3(1.0), edge * 0.7);
-	ALBEDO = col * 1.8;
-	ALPHA = clamp(body * core * fade * tint.a, 0.0, 1.0);
+	float streak = texture(noise_tex, vec2(u * 0.55 - scroll, v * 2.0 + sin(u * 7.0) * 0.06)).r;
+	float distance_to_edge = (1.0 - v) / max(0.02, body);
+	float edge = exp(-abs(distance_to_edge - 0.065) * 26.0);
+	float silk = smoothstep(0.32, 0.79, streak) * exp(-distance_to_edge * 2.0);
+	float fillet = exp(-abs(distance_to_edge - 0.37) * 38.0) * streak;
+	ALBEDO = mix(tint.rgb * 2.4, vec3(2.5), edge * 0.74);
+	ALPHA = clamp(sqrt(body) * (edge + 0.86 * silk + fillet + 0.15 * v) * fade * tint.a, 0.0, 1.0);
 }

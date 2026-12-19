@@ -9,9 +9,13 @@ uniform float scroll_speed = 2.5;
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 
 void fragment() {
-	float n = texture(noise_tex, vec2(UV.x * 2.0, UV.y * 1.5 - TIME * scroll_speed)).r;
-	float core = pow(clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 1.5);
-	float ends = smoothstep(0.0, 0.08, UV.y) * (1.0 - smoothstep(0.55, 1.0, UV.y));
-	ALBEDO = mix(tint.rgb, vec3(1.0), core * 0.5) * 1.8;
-	ALPHA = clamp((core * 0.8 + n * 0.5) * ends * fade * tint.a, 0.0, 1.0);
+	float y = UV.y;
+	float t = TIME * scroll_speed;
+	float n = texture(noise_tex, vec2(UV.x * 2.0, y * 0.6 - t * 0.27)).r;
+	float filaments = texture(noise_tex, vec2(UV.x * 4.0 + n * 0.18, y * 0.45 - t * 0.4)).r;
+	float core = pow(abs(dot(NORMAL, VIEW)), 2.0);
+	float ends = smoothstep(0.0, 0.06, y) * (1.0 - smoothstep(0.22, 1.0, y + 0.35 * (n - 0.5)));
+	float flame = smoothstep(0.35, 0.81, filaments + 0.24 * n);
+	ALBEDO = mix(tint.rgb * 2.4, vec3(2.5, 2.1, 1.8), core * flame * (1.0 - y));
+	ALPHA = clamp((core * 0.34 + flame * 0.79) * ends * fade * tint.a, 0.0, 1.0);
 }

@@ -24,7 +24,7 @@ static func missile(parent: Node, kind: String, a: Vector3, b: Vector3, color: C
 				# 5 段起火球外裹一层逆向旋转的火焰风带
 				extra = VfxKit.spawn(root, "Swirl", "slash", Color(1.0, 0.6, 0.2, 0.9))
 				if extra != null:
-					extra.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(0.55, 0.8, 0.55) * grow), Vector3(0, 0, 0.3))
+					extra.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(0.55, 0.8, 0.55) * grow), Vector3(0, 0, 0.3))
 					extra.set_instance_shader_parameter("progress", -1.0)
 			trail_len = 3.0 * grow
 			trail_r = 0.3 * grow
@@ -65,7 +65,7 @@ static func missile(parent: Node, kind: String, a: Vector3, b: Vector3, color: C
 	# 拖尾：光柱网格躺倒，从飞行物向后（+Z）延伸，越往后越淡
 	var trail: MeshInstance3D = VfxKit.spawn(root, "Beam", "beam", Color(tint, 0.9))
 	if trail != null:
-		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(trail_r, trail_len, trail_r)), Vector3.ZERO)
+		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(trail_r, trail_len, trail_r)), Vector3.ZERO)
 	var puffs: Array[int] = [0]
 	var puff_count: float = 3.0 + (3.0 if tier >= 5 else 0.0)
 	var fly: Callable = func(t: float) -> void:
@@ -151,11 +151,11 @@ static func meteor_fall(parent: Node, center: Vector3, radius: float, delay: flo
 	var rock: MeshInstance3D = VfxKit.spawn(mover, "Meteor", "solid", Color(1.0, 0.9, 0.85))
 	if rock != null:
 		rock.scale = Vector3.ONE * clampf(radius * 0.28, 0.8, 1.8)
-		rock.set_instance_shader_parameter("glow", 0.8)
-	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.7, 0.32, 0.56) if tier >= 8 else Color(1.0, 0.45, 0.1, 0.64))
+		rock.set_instance_shader_parameter("glow", 0.42)
+	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.48, 0.12, 0.41) if tier >= 8 else Color(1.0, 0.45, 0.1, 0.64))
 	if trail != null:
 		var r: float = clampf(radius * 0.25, 0.7, 1.5) * (1.3 if tier >= 8 else 1.0)
-		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(r * 0.8, 7.0, r * 0.8)), Vector3.ZERO)
+		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(r * 0.8, 7.0, r * 0.8)), Vector3.ZERO)
 	var puffs: Array[int] = [0]
 	var fall: Callable = func(t: float) -> void:
 		if not is_instance_valid(mover):
@@ -189,7 +189,7 @@ static func _meteor_rock(parent: Node, end: Vector3, start: Vector3, time: float
 		rock.scale = Vector3.ONE * size
 	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", color)
 	if trail != null:
-		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(0.35, 5.0, 0.35)), Vector3.ZERO)
+		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(0.35, 5.0, 0.35)), Vector3.ZERO)
 	var fall: Callable = func(t: float) -> void:
 		mover.global_position = start.lerp(end, t)
 		if rock != null:

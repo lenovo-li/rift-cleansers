@@ -78,7 +78,29 @@ func _process(delta: float) -> bool:
 		8:
 			print("[q] high shadow=", _node.get_node("Sun").shadow_enabled, " q=", Settings.quality())
 			_shot("game_high")
+			var blast := preload("res://gameplay/actors/delayed_blast.gd").new()
+			blast.setup(3.3, 0, 1.6, "preview")
+			blast.position.x = 4.8
+			blast.visual_only = true
+			_node.add_child(blast)
+			var hazard := preload("res://gameplay/actors/hazard_zone.gd").new()
+			hazard.position.x = -5
+			hazard.visual_only = true
+			_node.add_child(hazard)
 		9:
+			_shot("danger")
+			var deck := HBoxContainer.new()
+			deck.add_theme_constant_override("separation", 24)
+			_node.add_child(deck)
+			for id: String in ["shield_bash", "whirlwind", "charge"]:
+				var card := preload("res://ui/upgrade_card.gd").new()
+				deck.add_child(card)
+				var skill: Skill = SkillFactory.create(id)
+				card.set_choice({"type": "skill_new", "id": id, "title": skill.display_name,
+						"desc": UpgradeSystem._new_skill_desc(id)}, deck.get_child_count() - 1)
+			deck.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		10:
+			_shot("upgrade")
 			SaveData.reset()
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://release_showcase_save.json"))
 			_step = -2

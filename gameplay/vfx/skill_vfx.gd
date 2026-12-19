@@ -294,7 +294,8 @@ static func ground_zone(parent: Node, a: Vector3, b: Vector3, half_width: float,
 		cyl.height = 0.04
 		cyl.radial_segments = 40
 		base.mesh = cyl
-	var base_mat: StandardMaterial3D = _add_material(Color(color, color.a * 0.5))
+	var opacity := scaled_color(color).a * 0.34
+	var base_mat: StandardMaterial3D = _add_material(Color(color, color.a * 0.34))
 	base.material_override = base_mat
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(base)
@@ -347,7 +348,7 @@ static func ground_zone(parent: Node, a: Vector3, b: Vector3, half_width: float,
 	var fx_timer: Array[float] = [0.0]
 	var step: Callable = func(t: float, dt: float) -> bool:
 		var f: float = clampf((duration - t) / minf(0.6, duration * 0.5), 0.0, 1.0)
-		base_mat.albedo_color.a = color.a * 0.5 * f
+		base_mat.albedo_color.a = opacity * f
 		for c: Node in root.get_children():
 			if c is GeometryInstance3D and c != base:
 				(c as GeometryInstance3D).set_instance_shader_parameter("fade", f)
@@ -405,17 +406,14 @@ static func dash_trail(parent: Node, a: Vector3, b: Vector3, width: float, color
 	if parent == null or not parent.is_inside_tree() or a.distance_to(b) < 0.1:
 		return
 	var mi: MeshInstance3D = MeshInstance3D.new()
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(width, 0.05, a.distance_to(b))
-	mi.mesh = box
-	var mat: StandardMaterial3D = _add_material(color)
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(width, a.distance_to(b))
+	mi.mesh = plane
 	parent.add_child(mi)
+	_filament(mi, color, false, 0.4)
 	var mid: Vector3 = (a + b) * 0.5
 	mi.global_transform = Transform3D(VfxKit.aim_basis(b - a), Vector3(mid.x, maxf(mid.y, 0.06), mid.z))
 	var tween: Tween = mi.create_tween().set_parallel(true)
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.4)
 	tween.tween_property(mi, "scale", Vector3(0.3, 1.0, 1.0), 0.4)
 	tween.chain().tween_callback(mi.queue_free)
 
@@ -495,33 +493,55 @@ static func arc(parent: Node, a: Vector3, b: Vector3, color: Color) -> void:
 static func _arc_impl(parent: Node, a: Vector3, b: Vector3, color: Color, sparks: bool) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	var root: Node3D = Node3D.new()
-	parent.add_child(root)
-	var mat: StandardMaterial3D = _add_material(color)
-	var n: int = clampi(int(a.distance_to(b) / 1.2), 4, 8)
-	var points: Array[Vector3] = [a]
-	var side: Vector3 = (b - a).cross(Vector3.UP).normalized()
+	if not VfxKit.enabled() or a.is_equal_approx(b):
+		return
+	var ribbon := MeshInstance3D.new()
+	var mesh := ImmediateMesh.new()
+	var length := a.distance_to(b)
+	var n := clampi(ceili(length * 2.4), 5, 24)
+	var side := (b - a).cross(Vector3.UP).normalized()
 	if side.length_squared() < 0.01:
 		side = Vector3.RIGHT
-	for i in range(1, n):
-		points.append(a.lerp(b, float(i) / n) + side * randf_range(-0.5, 0.5) + Vector3(0, randf_range(-0.2, 0.2), 0))
-	points.append(b)
-	for i in points.size() - 1:
-		var seg: MeshInstance3D = MeshInstance3D.new()
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(0.1, 0.1, points[i].distance_to(points[i + 1]))
-		seg.mesh = box
-		seg.material_override = mat
-		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(seg)
-		seg.global_transform = Transform3D(VfxKit.aim_basis(points[i + 1] - points[i]), (points[i] + points[i + 1]) * 0.5)
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in n + 1:
+		var t := float(i) / n
+		var offset := Vector3.ZERO
+		if i != 0 and i != n:
+			offset = side * randf_range(-0.29, 0.29) + Vector3.UP * randf_range(-0.19, 0.19)
+		var center := (b - a) * t + offset
+		var width := side * randf_range(0.22, 0.37)
+		mesh.surface_set_uv(Vector2(0, t))
+		mesh.surface_add_vertex(center - width)
+		mesh.surface_set_uv(Vector2(1, t))
+		mesh.surface_add_vertex(center + width)
+	mesh.surface_end()
+	ribbon.mesh = mesh
+	parent.add_child(ribbon)
+	ribbon.global_position = a
+	_filament(ribbon, color, true, 0.26)
 	if sparks:
 		ParticleFx.burst(parent, "spark", b, 0.5, Color(color, 1.0))
-	var tw: Tween = root.create_tween()
-	tw.tween_property(mat, "albedo_color:a", scaled_color(Color.WHITE).a * 0.2, 0.05)
-	tw.tween_property(mat, "albedo_color:a", scaled_color(color).a, 0.05)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.15)
-	tw.tween_callback(root.queue_free)
+
+
+static var _filament_mat: ShaderMaterial
+
+
+static func _filament(mi: MeshInstance3D, color: Color, bolt: bool, duration: float) -> void:
+	if _filament_mat == null:
+		_filament_mat = ShaderMaterial.new()
+		_filament_mat.shader = preload("res://presentation/shaders/filament.gdshader")
+	mi.material_override = _filament_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_instance_shader_parameter("tint", scaled_color(color))
+	mi.set_instance_shader_parameter("bolt", bolt)
+	var tw := mi.create_tween()
+	var fade := func(v: float) -> void: mi.set_instance_shader_parameter("fade", v)
+	if bolt:
+		tw.tween_method(fade, 1.0, 0.18, duration * 0.2)
+		tw.tween_method(fade, 0.18, 1.0, duration * 0.2)
+	tw.tween_method(fade, 1.0, 0.0, duration * (0.6 if bolt else 1.0))
+	if bolt:
+		tw.tween_callback(mi.queue_free)
 
 
 ## 敌人死亡：原地留下一个溶解中的残影 + 碎屑。同时存在的残影有上限，超出时只放碎屑。
@@ -829,7 +849,7 @@ static func spike_ring(parent: Node, center: Vector3, radius: float, style: Stri
 	var n: int = count if count > 0 else clampi(int(radius * 2.2), 8, 16)
 	for i in n:
 		var sp: MeshInstance3D = VfxKit.spawn(parent, "IceSpikes" if ice else "RockSpikes", "solid",
-				Color(0.85, 0.96, 1.0) if ice else Color(1.0, 0.92, 0.85))
+				Color(0.38, 0.83, 1.0) if ice else Color(1.0, 0.92, 0.85))
 		if sp == null:
 			continue
 		var a: float = TAU * i / n + randf_range(-0.15, 0.15)
@@ -840,7 +860,7 @@ static func spike_ring(parent: Node, center: Vector3, radius: float, style: Stri
 		sp.set_instance_shader_parameter("glow", 1.0 if ice else 0.15)
 		var tw: Tween = sp.create_tween()
 		tw.tween_interval(r / radius * 0.12)
-		tw.tween_property(sp, "scale", Vector3(s, s * 1.2, s), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sp, "scale", Vector3(s, s * (1.95 if ice else 1.2), s), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(0.5 if ice else 0.7)
 		tw.tween_property(sp, "scale", Vector3(s, 0.01, s), 0.3).set_ease(Tween.EASE_IN)
 		tw.tween_callback(sp.queue_free)

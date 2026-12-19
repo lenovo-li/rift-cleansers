@@ -574,7 +574,64 @@ static func death(parent: Node, pos: Vector3, mesh: Mesh, height: float, color: 
 	tw.chain().tween_callback(mi.hide)
 
 
+static var _contacts := MeshPool.new(16)
+static var _contact_material: ShaderMaterial
+static var _quad: QuadMesh
+
+
+## Capture world positions and owner now, since the target may die before the missile arrives.
+static func contact(parent: Node, origin: Vector3, pos: Vector3, strength: int, tint: Color, flight := "") -> void:
+	record(["contact", origin, pos, strength, tint, flight])
+	if not VfxKit.enabled() or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var color := scaled_color(Color("ff9a2b") if strength == 3 else tint)
+	var local := source_slot == local_slot
+	var direction := pos - origin
+	if MISSILE_SPEED.has(flight):
+		var delay: float = direction.length() / MISSILE_SPEED[flight]
+		parent.create_tween().tween_callback(_strike.bind(parent, pos, direction, strength, color, local)).set_delay(delay)
+	else:
+		_strike(parent, pos, direction, strength, color, local)
+
+
+static func _strike(parent: Node, pos: Vector3, direction: Vector3, strength: int, tint: Color, local: bool) -> void:
+	if local and shake_enabled:
+		var camera := parent.get_viewport().get_camera_3d()
+		if camera and camera.has_method("kick"):
+			camera.kick(direction, 1.6 * strength)
+	if local and strength == 3:
+		HitStop.trigger(parent.get_tree(), 0.032)
+	flash_contact(parent, pos + Vector3.UP, direction, strength, tint)
+
+
+static func flash_contact(parent: Node, pos: Vector3, direction: Vector3, strength: int, tint: Color) -> void:
+	if _contact_material == null:
+		_contact_material = ShaderMaterial.new()
+		_contact_material.shader = preload("res://presentation/shaders/contact.gdshader")
+		_quad = QuadMesh.new()
+		_quad.size = Vector2.ONE * 2.2
+		print_verbose("[Survive.Contact] created pool capacity=16")
+	var mi := _contacts.acquire(parent, _contact_material)
+	if not mi:
+		return
+	mi.mesh = _quad
+	mi.extra_cull_margin = 1.5
+	mi.global_position = pos
+	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("age", 0.0)
+	mi.set_instance_shader_parameter("power", 0.56 + 0.43 * strength)
+	mi.set_instance_shader_parameter("tilt", atan2(direction.z * 0.7, direction.x) + 0.24)
+	var tw := mi.create_tween()
+	tw.tween_method(func(t: float) -> void: mi.set_instance_shader_parameter("age", t), 0.0, 1.0, 0.10 + strength * 0.04)
+	tw.tween_callback(mi.hide)
+
+
 static func reset_counters() -> void:
+	if _contact_material:
+		print_verbose("[Survive.Contact] released pool")
+	_contacts.clear()
+	_contact_material = null
+	_quad = null
 	_shock_mat = null
 	_dissolve_mat = null
 	_ghost_pool.clear()

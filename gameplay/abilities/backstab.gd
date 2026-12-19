@@ -26,13 +26,8 @@ func cast(ctx: SkillContext) -> Dictionary:
 		return {"hits": 0, "damage": 0.0, "tier": tier}
 	var pos: Vector3 = target.global_position
 	if tier >= 3:
-		# 必定暴击：直接乘暴击倍率，并临时关闭 hit() 内的随机暴击，避免二次暴击
-		damage *= 4.0 if tier >= 8 else (3.0 if tier >= 5 else ctx.crit_mult)
-		var saved: float = ctx.crit_chance
-		ctx.crit_chance = 0.0
-		ctx.crits += 1
-		var dealt: float = ctx.hit(target, damage, true)
-		ctx.crit_chance = saved
+		var multiplier := 4.0 if tier >= 8 else (3.0 if tier >= 5 else ctx.crit_mult)
+		var dealt := ctx.hit(target, damage, true, multiplier)
 		return _result(tier, dealt, target, pos)
 	return _result(tier, ctx.hit(target, damage, true), target, pos)
 

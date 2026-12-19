@@ -381,6 +381,13 @@ func receive_heal(amount: float) -> void:
 	current_health = minf(max_health, current_health + amount * status.healing_multiplier())  # 中毒削减治疗
 
 
+func take_critical(amount: float) -> void:
+	var previous := _number_kind
+	_number_kind = DamageNumbers.Kind.CRIT
+	take_damage(amount)
+	_number_kind = previous
+
+
 func take_damage(amount: float) -> void:
 	if not is_alive:
 		return
@@ -390,7 +397,10 @@ func take_damage(amount: float) -> void:
 	if damage_report.is_valid():
 		damage_report.call(minf(current_health, amount))
 	current_health -= amount
-	SfxManager.play_hit(effects_parent)
+	if _number_kind == DamageNumbers.Kind.CRIT:
+		SfxManager.play(effects_parent, "crit_hit")
+	elif _number_kind != DamageNumbers.Kind.BURN:
+		SfxManager.play_hit(effects_parent)
 	DamageNumbers.spawn(effects_parent, global_position, amount, _number_kind)
 	if amount >= DamageNumbers.BIG_DAMAGE:
 		ParticleFx.burst(effects_parent, "spark", global_position + Vector3(0, 1, 0), 0.8)

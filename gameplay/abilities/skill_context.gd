@@ -43,6 +43,9 @@ var element_mods: Dictionary = {}
 ## 本次施放触发的反应名（表现层 / 统计）与命中过的目标（回响、扩散、连锁反应等装备用）
 var reactions: Array[String] = []
 var hit_log: Array = []
+# Keep one world-space contact per cast, preferring the first critical hit.
+var contact_position := Vector3.ZERO
+var contact_strength := 0
 ## 本次施放中击杀了带死亡标记的敌人的数量（冷却返还）
 var marked_kills: int = 0
 ## 击退距离倍率（冲击波戒指）、碎裂伤害倍率
@@ -92,18 +95,23 @@ func alive_targets() -> Array:
 
 ## 造成技能伤害（已乘 damage_mult），返回实际伤害。
 ## heavy = 重击：命中燃烧目标时触发爆燃。
-func hit(target: Variant, base_damage: float, heavy: bool = false) -> float:
+func hit(target: Variant, base_damage: float, heavy: bool = false, guaranteed_mult := 0.0) -> float:
 	var damage: float = base_damage * damage_mult
 	var crit: float = crit_chance
 	var st: StatusEffects = Reactions.status_of(target)
 	var was_marked: bool = st != null and st.is_marked()
 	if was_marked:
 		crit += marked_crit_bonus
-	if crit > 0.0 and rng != null and rng.randf() < crit:
-		damage *= crit_mult
+	var critical := guaranteed_mult > 0.0 or (crit > 0.0 and rng != null and rng.randf() < crit)
+	if critical:
+		damage *= guaranteed_mult if guaranteed_mult > 0.0 else crit_mult
 		crits += 1
 	var was_burning: bool = heavy and Reactions.is_burning(target)
-	target.take_damage(damage)
+	var strength := 3 if critical else (2 if heavy else 1)
+	if strength > contact_strength and damage > 0.0:
+		contact_position = target.global_position
+		contact_strength = strength
+	deal(target, damage, critical)
 	if not target in hit_log:
 		hit_log.append(target)
 	if target.is_alive:
@@ -116,6 +124,13 @@ func hit(target: Variant, base_damage: float, heavy: bool = false) -> float:
 
 
 ## 附着技能元素与装备附加元素，记录触发的反应。
+static func deal(target: Variant, amount: float, critical: bool) -> void:
+	if critical and target.has_method("take_critical"):
+		target.take_critical(amount)
+	else:
+		target.take_damage(amount)
+
+
 func _apply_elements(target: Variant, damage: float) -> void:
 	if not element.is_empty():
 		# Reactions._in_radius 在发生反应时筛选存活目标，不为每次命中复制全场列表。

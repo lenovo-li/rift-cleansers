@@ -7,6 +7,8 @@ const BlastScript: GDScript = preload("res://gameplay/actors/delayed_blast.gd")
 ## 回放主机录下的特效/音效/生成事件（只显示，不结算）。
 static func play(ev: Array, scene: Node, my_slot: int, players_by_slot: Dictionary, enemy_views: EnemyViewPool) -> void:
 	match ev[0]:
+		"contact":
+			SkillVfx.contact(scene, ev[1], ev[2], ev[3], ev[4], ev[5])
 		"cone":
 			SkillVfx.shield_bash(scene, ev[1], ev[2], ev[3], ev[4])
 		"shock":

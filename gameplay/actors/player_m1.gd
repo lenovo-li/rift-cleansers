@@ -499,10 +499,16 @@ func auto_attack() -> int:
 		"slash": victims = _slash_victims()
 		_: victims = _bolt_victims()
 	var dealt_total: float = 0.0
+	var contact: Vector3 = victims[0].global_position if not victims.is_empty() else global_position
+	var critical := false
 	for enemy: Variant in victims:
 		var crit: float = 2.6 if stats.has_equipment("backstab_dagger") else 2.0
-		var dealt: float = damage * (crit if crit_chance > 0.0 and _rng.randf() < crit_chance else 1.0)
-		enemy.take_damage(dealt)
+		var rolled := crit_chance > 0.0 and _rng.randf() < crit_chance
+		var dealt: float = damage * (crit if rolled else 1.0)
+		if rolled and not critical:
+			contact = enemy.global_position
+			critical = true
+		SkillContext.deal(enemy, dealt, rolled)
 		dealt_total += dealt
 		if burn and enemy.is_alive and "status" in enemy:
 			enemy.status.apply_burn(FLAME_CORE_BURN_DPS * stats.damage_multiplier(), 3.0)
@@ -512,6 +518,10 @@ func auto_attack() -> int:
 		var previous := SkillVfx.source_slot
 		SkillVfx.source_slot = net_slot
 		SkillFx.auto_attack(_fx_parent, self, attack_kind, _bolt_fx, victims, attack_range, burn, _bolt_color)
+		if attack_kind != "bolt" or critical:
+			var color := _bolt_color if attack_kind == "bolt" else Color("ffd584")
+			SkillVfx.contact(_fx_parent, global_position, contact, 3 if critical else 1, color,
+					_bolt_fx if attack_kind == "bolt" else "")
 		SkillVfx.source_slot = previous
 		SfxManager.play_attack(_fx_parent, attack_kind, _bolt_fx)
 	return hits

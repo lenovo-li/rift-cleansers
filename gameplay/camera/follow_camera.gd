@@ -13,6 +13,9 @@ extends Camera3D
 var _target: Node3D = null
 var _offset: Vector3 = Vector3.ZERO
 var _base_offset: Vector3 = Vector3.ZERO  # 初始偏移（作为 max_zoom 时的距离）
+var _impact := Vector3.ZERO
+var _impact_speed := Vector3.ZERO
+var _shake_clock := 0.0
 var _trauma: float = 0.0
 var _zoom_target: float = 0.7  # 目标缩放倍率
 var _zoom_current: float = 0.7 # 当前缩放倍率（平滑插值）
@@ -39,6 +42,11 @@ func shake(strength: float) -> void:
 	_trauma = minf(1.0, _trauma + strength)
 
 
+func kick(direction: Vector3, strength: float) -> void:
+	var flat := Vector3(direction.x, 0, direction.z)
+	_impact_speed = (_impact_speed + flat.normalized() * strength).limit_length(8.0)
+
+
 func _process(delta: float) -> void:
 	if _target == null:
 		return
@@ -46,9 +54,18 @@ func _process(delta: float) -> void:
 	_zoom_current = lerpf(_zoom_current, _zoom_target, clampf(delta * zoom_smoothness, 0.0, 1.0))
 	_offset = _base_offset * _zoom_current
 
-	var jitter: Vector3 = Vector3.ZERO
+	if not SkillVfx.shake_enabled:
+		_impact = Vector3.ZERO
+		_impact_speed = Vector3.ZERO
+		_trauma = 0.0
+	# Analytic spring is independent of render rate. Never rotate the aim plane.
+	var v := _impact_speed + 22.0 * _impact
+	_impact = (_impact + v * delta) * exp(-22.0 * delta)
+	_impact_speed = (_impact_speed - 22.0 * delta * v) * exp(-22.0 * delta)
+	var jitter := _impact
 	if _trauma > 0.0:
-		var amount: float = _trauma * _trauma * 0.6
-		jitter = Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * amount
+		_shake_clock = fmod(_shake_clock + delta, TAU)
+		var amount := _trauma * _trauma * 0.48
+		jitter += Vector3(sin(_shake_clock * 87.0), 0, cos(_shake_clock * 71.0)) * amount
 		_trauma = maxf(0.0, _trauma - shake_decay * delta)
 	global_position = _target.global_position + _offset + jitter

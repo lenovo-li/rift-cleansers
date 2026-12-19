@@ -89,6 +89,7 @@ static func missile(parent: Node, kind: String, a: Vector3, b: Vector3, color: C
 		var previous := SkillVfx.source_slot
 		SkillVfx.source_slot = source
 		root.queue_free()
+		SkillVfx.flash_contact(parent, b, b - a, 1, SkillVfx.scaled_color(color))
 		_missile_impact(parent, kind, b, color, size, tier)
 		SkillVfx.source_slot = previous)
 

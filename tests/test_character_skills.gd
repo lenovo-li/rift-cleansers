@@ -110,3 +110,20 @@ func test_recommendations_keep_choices() -> String:
 			if not choice.type.begins_with("skill_"):
 				return "错误推荐"
 	return "" if choices.size() == 10 and recommended == mini(3, skills) else "升级选项数量错误"
+
+
+func test_contact_prefers_crit_and_never_double_rolls() -> String:
+	var ctx := _ctx([])
+	var normal := FakeTarget.new(Vector3.LEFT)
+	var heavy := FakeTarget.new(Vector3.RIGHT)
+	var crit := FakeTarget.new(Vector3.FORWARD)
+	ctx.hit(normal, 10.0)
+	ctx.hit(heavy, 10.0, true)
+	if ctx.contact_strength != 2 or ctx.contact_position != heavy.global_position:
+		return "重击优先级错误"
+	ctx.crit_chance = 1.0
+	ctx.rng = RandomNumberGenerator.new()
+	ctx.hit(crit, 10.0, true, 4.0)
+	if ctx.crits != 1 or crit.damage_taken != 40 or ctx.contact_position != crit.global_position:
+		return "必暴独立结算错误"
+	return ""

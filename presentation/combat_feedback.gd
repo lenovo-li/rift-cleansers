@@ -6,6 +6,12 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 	var skill: Skill = player.ability_system.get_skill(skill_id)
 	var intensity: float = skill.vfx_intensity() if skill != null else 1.0
 	var hits: int = int(result.get("hits", 0))
+	if ctx.contact_strength > 0:
+		var flight: String = {"fireball": "fire", "ice_lance": "ice", "fan_of_knives": "knife"}.get(skill_id, "")
+		if flight.is_empty() or ctx.contact_strength == 3:
+			var element := Elements.of(skill_id)
+			var color := Elements.color(element) if not element.is_empty() else Color("ffbd69")
+			SkillVfx.contact(parent, ctx.origin, ctx.contact_position, ctx.contact_strength, color, flight)
 	match skill_id:
 		"shield_bash":
 			if hits > 0:
@@ -21,7 +27,8 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 			player._shake(0.2 + (0.1 if tier >= 5 else 0.0))
 		"ground_slam":
 			SfxManager.play(parent, "slam")
-			HitStop.trigger(player.get_tree(), 0.06)
+			if hits > 0:
+				HitStop.trigger(player.get_tree(), 0.06)
 			player._shake(0.35 + (0.15 if tier >= 8 else 0.0))
 		"reflect_aura":
 			SfxManager.play(parent, "shield_up")
@@ -85,7 +92,8 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 		"earthquake":
 			SfxManager.play(parent, "sk_earthquake")
 			player._shake(0.4 + 0.1 * tier)
-			HitStop.trigger(player.get_tree(), 0.05)
+			if hits > 0:
+				HitStop.trigger(player.get_tree(), 0.05)
 		"iron_wall":
 			SfxManager.play(parent, "sk_iron_wall")
 		"war_cry":

@@ -76,11 +76,11 @@ def _column(h, r, color, cap_color, flutes=12, base=1.1):
 
 def city_kit():
     """灰烬王城模块化零件：城墙、断墙、石柱、断柱、残塔、火盆、无头王像、瓦砾堆。"""
-    stone = (0.42, 0.40, 0.38)
-    stone_dark = (0.28, 0.26, 0.25)
+    stone = (0.35, 0.375, 0.43)
+    stone_dark = (0.145, 0.17, 0.23)
     char = (0.14, 0.12, 0.12)
     ember = (1.0, 0.45, 0.12)
-    royal = (0.38, 0.16, 0.42)
+    royal = (0.55, 0.062, 0.103)
     groups = {}
     # 城墙段：长 6 米、高 1.8 米 + 残缺垛口，厚 0.8 米
     _stone_courses(6.0, 1.8, 0.8, stone, 5, seed=1)
@@ -95,6 +95,12 @@ def city_kit():
     lp.part("body")
     for k, (x, z) in enumerate(((-2.0, 0.9), (1.2, 1.2), (2.3, 0.5))):
         lp.box((x, 0.41, z), (0.4, 0.03, 0.05), char, rot=(0, 25 * (k - 1), 0), bevel=0.01)  # 裂缝
+    for x in (-2.4, 2.5):
+        lp.box((x, 0, 1.37), (.45, .98, 2.74), stone_dark, bevel=.044)
+        lp.box((x, 0, 2.61), (.55, 1.04, .105), GOLD, bevel=.015)
+        lp.cone((x, 0, 2.99), .34, .64, stone_dark, verts=4)
+        for y in (-.5, .5):
+            lp.box((x, y, 1.83), (.21, .04, .21), GOLD, rot=(0, 45, 0), bevel=.01)
     groups["wall"] = lp.take_parts()
     # 断墙：半截 + 倒塌碎块
     _stone_courses(3.2, 1.2, 0.8, stone_dark, 3, seed=2)
@@ -106,6 +112,20 @@ def city_kit():
     _column(3.0, 0.38, stone, stone_dark)
     lp.cyl((0, 0, 3.47), 0.46, 0.14, stone)
     lp.box((0, 0, 3.6), (1.0, 1.0, 0.24), stone_dark, bevel=0.05)
+    # Crowned corner finials and crimson standards read from the gameplay camera.
+    for z in (.61, 2.81, 3.34):
+        lp.cyl((0, 0, z), .431, .088, GOLD, verts=12)
+    for i in range(4):
+        a = math.pi/2*i + math.pi/4
+        lp.cone((.48*math.cos(a), .48*math.sin(a), 3.94), .137, .56, stone, verts=5)
+    lp.cyl((0, 0, 3.74), .36, .073, GOLD, verts=8)
+    lp.cone((0, 0, 3.99), .251, .67, ember, verts=5, ao=0)
+    for side in (-1, 1):
+        lp.part("sway", (0, .41*side, 3.41))
+        lp.tube([(0, .4*side, 3.44), (0, .44*side, 2.4), (.04, .47*side, 1.61), (.11, .46*side, 1.23)],
+                [.275, .255, .225, .012], royal, flat=.09, flat_axis=(0, 1, 0), seg=8)
+        lp.box((0, .49*side, 2.5), (.19, .03, .19), GOLD, rot=(0, 45, 0), bevel=.004)
+    lp.part("body")
     groups["pillar"] = lp.take_parts()
     # 断柱：短柱身 + 断口 + 倒地的上半截
     _column(0.8, 0.38, stone, stone_dark)
@@ -162,6 +182,12 @@ def _city_kit_2(groups, stone, stone_dark, char, royal):
     lp.box((0, 0.68, 2.95), (0.6, 0.12, 0.12), stone_dark, bevel=0.03)            # 剑格
     lp.box((0, 0.68, 2.0), (0.22, 0.08, 1.8), stone_dark, bevel=0.03)             # 断剑
     lp.cyl((0, 0.68, 3.2), 0.06, 0.4, stone_dark)
+    lp.torus((0, -.37, 4.12), .82, .063, GOLD, rot=(90, 0, 0), seg=24, ring=6)
+    for k in range(9):
+        a = k * math.pi/8
+        lp.cone((math.cos(a)*.94, -.37, 4.12+math.sin(a)*.94), .08, .42,
+                GOLD, rot=(0, 90-k*22.5, 0), verts=5)
+    lp.box((0, .74, 2.25), (.055, .04, 1.35), (1.0, .39, .06), bevel=.007, ao=0)
     groups["statue"] = lp.take_parts()
     # 瓦砾堆
     for i, (x, y, sz) in enumerate(((0, 0, 0.7), (0.8, 0.3, 0.45), (-0.6, 0.5, 0.4), (0.2, -0.7, 0.5), (-0.5, -0.4, 0.3))):

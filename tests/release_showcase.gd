@@ -41,13 +41,24 @@ func _overlay(panel: Control, name: String) -> void:
 	panel.queue_free()
 
 
+func _overlay_lan() -> void:
+	await create_timer(0.4).timeout
+	_shot("lan")
+	_node._select_mode(0)
+	_node._select_connection(0)
+
+
 func _process(delta: float) -> bool:
 	_t += delta
 	if _t < 1.0 or _step < 0:
 		return false
 	_t = 0.0
 	match _step:
-		0: _shot("menu")
+		0:
+			_shot("menu")
+			_node._select_mode(1)
+			_node._select_connection(2)
+			_overlay_lan()
 		1: _overlay(SettingsPanel.new(), "settings")
 		2: _overlay(LicensesPanel.new(), "licenses")
 		3:
@@ -66,6 +77,15 @@ func _process(delta: float) -> bool:
 		9:
 			SaveData.reset()
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://release_showcase_save.json"))
-			quit()
+			_step = -2
+			_shutdown()
 	_step += 1
 	return false
+
+func _shutdown() -> void:
+	_node._music.stop()
+	_node.queue_free()
+	await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	print("[shot] released")
+	quit()

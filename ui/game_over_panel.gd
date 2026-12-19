@@ -25,7 +25,7 @@ static func build(victory: bool, reason: String, session: GameSession, kills: in
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 34)
 	var t: float = session.get_game_time()
-	var pad: bool = Settings.pad_connected()
+	var pad: bool = Settings.using_pad()
 	var hint: String = ("按 %s 重新开始    " % ("A" if pad else "Enter") if p_can_restart else "等待主机重新开始    ") + \
 			"%s 返回菜单" % ("B" if pad else "Esc")
 	var saved: String = ""

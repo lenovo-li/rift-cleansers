@@ -51,7 +51,7 @@ static func burst(parent: Node, preset: String, pos: Vector3, scale: float = 1.0
 		return
 	var cfg: Dictionary = PRESETS[preset]
 	var pm: ParticleProcessMaterial = p.process_material
-	pm.color = cfg.color if color.a <= 0.0 else color
+	pm.color = SkillVfx.scaled_color(cfg.color if color.a <= 0.0 else color)
 	pm.emission_sphere_radius = float(cfg.radius) * scale
 	pm.initial_velocity_min = cfg.speed.x * scale
 	pm.initial_velocity_max = cfg.speed.y * scale

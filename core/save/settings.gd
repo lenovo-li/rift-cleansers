@@ -33,7 +33,7 @@ static func defaults() -> Dictionary:
 	for a: String in DEFAULT_KEYS:
 		keys[a] = int(DEFAULT_KEYS[a])
 	return {"master": 1.0, "music": 0.8, "sfx": 1.0, "damage_numbers": true, "screen_shake": true, "keys": keys,
-		"quality": QUALITY_HIGH, "fullscreen": false, "vsync": true, "max_fps": 0, "auto_cast": false, "vfx_opacity": 1.0}
+		"quality": QUALITY_HIGH, "fullscreen": false, "vsync": true, "max_fps": 0, "auto_cast": false, "vfx_opacity": 1.0, "teammate_opacity": 0.6}
 
 
 ## 当前设置（缺的字段补默认值）。
@@ -101,7 +101,8 @@ static func apply() -> void:
 	_set_volume(SFX_BUS, float(s.sfx))
 	DamageNumbers.enabled = bool(s.damage_numbers)
 	SkillVfx.shake_enabled = bool(s.screen_shake)
-	SkillVfx.vfx_opacity_scale = float(s.get("vfx_opacity", 1.0))
+	SkillVfx.vfx_opacity_scale = clampf(float(s.vfx_opacity), 0.3, 1.0)
+	SkillVfx.teammate_opacity = clampf(float(s.teammate_opacity), 0.0, 1.0)
 	_apply_keys(s.keys)
 	_apply_display(s)
 	var tree: SceneTree = Engine.get_main_loop() as SceneTree
@@ -183,9 +184,28 @@ static func _add_pad_events(action: String) -> void:
 		InputMap.action_add_event(action, m)
 
 
-## 当前是否有手柄连接（HUD 提示据此显示手柄按键）。
-static func pad_connected() -> bool:
-	return not Input.get_connected_joypads().is_empty()
+static var _pad_active := false
+
+
+static func track_input(event: InputEvent) -> bool:
+	var previous := _pad_active
+	if (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) >= 0.45):
+		_pad_active = true
+	elif (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
+		_pad_active = false
+	elif event is InputEventMouseMotion and event.relative.length_squared() >= 9.0 and event.device >= 0:
+		_pad_active = false
+	return previous != _pad_active
+
+
+static func using_pad() -> bool:
+	if _pad_active and Input.get_connected_joypads().is_empty():
+		_pad_active = false
+	return _pad_active
+
+
+static func dash_label() -> String:
+	return "A" if using_pad() else key_name(key_of("dash"))
 
 
 static func _ensure_bus(bus_name: String) -> void:

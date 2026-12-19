@@ -50,7 +50,7 @@ func play(action: String, duration: float = -1.0) -> void:
 	_previous.clear()
 	for key in parts:
 		_previous[key] = parts[key].rotation
-	_blend = 0.0
+	_blend = 0.85 if action == "bash" else 0.0
 	_action = action
 	_action_len = maxf(0.05, duration if duration > 0.0 else float(ACTIONS.get(action, 0.4)))
 	_action_t = 0.0
@@ -141,9 +141,9 @@ func _apply_action(t: float, arm_l: Vector3, arm_r: Vector3, body: Vector3, head
 				body.y -= twist
 			body.x -= 0.15 * sin(t * PI)
 		"bash":
-			# 盾（左臂）猛推向前，身体前冲
-			var k: float = sin(minf(t / 0.35, 1.0) * PI * 0.5) * back
-			arm_l = Vector3(1.4 * k, 0, 0.1)
+			# 盾击立即结算，命中停顿期间保持接触姿势，再回弹收盾。
+			var k := 1.0 - smoothstep(0.14, 0.76, t) - 0.12 * sin(PI * smoothstep(0.58, 1.0, t))
+			arm_l = arm_l.lerp(Vector3(1.52 * k, -0.18 * k, 0.14), back)
 			arm_r.x = lerpf(arm_r.x, -0.4, k)
 			body.x -= 0.3 * k
 			body.y -= 0.25 * k

@@ -151,16 +151,13 @@ static func _elementalist(p: Node, caster: Node3D, id: String, r: Dictionary, or
 						SkillVfx.spike_ring(p, from.lerp(e * Vector3(1, 0, 1), (k + 1) / 4.0), 1.0, "ice", 3)
 		"frost_nova":
 			var radius: float = float(r.radius)
-			SkillVfx.shockwave(p, origin, radius, Color(0.5, 0.85, 1.0, 1.0), 0.45)
-			SkillVfx.burst(p, "shard", _up(origin, 0.8), 1.2 + 0.1 * tier)
-			SkillVfx.spike_ring(p, origin, radius, "ice", clampi(int(radius * 2.2), 8, 16) + (4 if tier >= 5 else 0))
+			SkillVfx.shockwave(p, origin, radius, Color(0.5, 0.85, 1.0, 0.72), 0.45)
+			SkillVfx.burst(p, "shard", _up(origin, 0.8), 0.9 + 0.05 * tier)
+			SkillVfx.spike_ring(p, origin, radius, "ice", clampi(int(radius * 1.8), 8, 14) + (4 if tier >= 5 else 0))
 			if tier >= 3:
-				SkillVfx.rune(p, origin, radius, Color(FROST, 0.8), "expand", 0.5, "rune_circle")
-			if tier >= 5:
-				SkillVfx.shockwave(p, origin, radius * 1.25, Color(0.8, 0.95, 1.0, 0.8), 0.55)  # 推开
+				SkillVfx.rune(p, origin, radius, Color(FROST, 0.22), "expand", 0.5, "rune_circle")
 			if tier >= 8:
-				SkillVfx.spike_ring(p, origin, radius * 0.5, "ice", 8)
-				SkillVfx.rune(p, origin, radius * 1.3, Color(0.85, 0.95, 1.0, 0.7), "flash", 1.2, "glow_ring")
+				SkillVfx.rune(p, origin, radius * 1.06, Color(0.75, 0.9, 1.0, 0.14), "flash", 0.65, "glow_ring")
 		"chain_lightning":
 			var links: Array = r.get("links", [])
 			for link: Array in links:

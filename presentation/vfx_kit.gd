@@ -68,7 +68,7 @@ static func spawn(parent: Node, part: Variant, shader: String, tint: Color, mask
 	mi.material_override = material(shader, mask)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
-	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("tint", SkillVfx.scaled_color(tint))
 	return mi
 
 

@@ -157,6 +157,7 @@ func _set_peer_timeout(peer_id: int) -> void:
 
 func _exit_tree() -> void:
 	SkillVfx.recorder = Callable()
+	SkillVfx.local_slot = 0
 	SfxManager.recorder = Callable()
 
 
@@ -304,7 +305,7 @@ func _record_fx(ev: Array) -> void:
 	if ev[0] in ["blast", "hazard", "telegraph"]:
 		_danger.record(ev, session.game_time)
 	else:
-		_fx_batch.append(ev)
+		_fx_batch.append(["player_fx", SkillVfx.source_slot, ev] if SkillVfx.source_slot >= 0 else ev)
 
 
 func _host_tick(delta: float) -> void:
@@ -677,6 +678,7 @@ func rpc_welcome(slot: int, state: Dictionary) -> void:
 		_leave("规则版本不一致")
 		return
 	my_slot = slot
+	SkillVfx.local_slot = slot
 	welcomed = true
 	_register_player(slot, local_player, NetConfig.player_name)
 	local_player.global_position = state.position
@@ -893,7 +895,13 @@ func _apply_arena_stats(stats: Dictionary) -> void:
 
 ## 回放主机录下的特效/音效/生成事件（只显示，不结算）。
 func _replay_fx(ev: Array) -> void:
+	var previous := SkillVfx.source_slot
+	SkillVfx.source_slot = -1
+	if ev[0] == "player_fx":
+		SkillVfx.source_slot = int(ev[1])
+		ev = ev[2]
 	EffectReplay.play(ev, scene, my_slot, players_by_slot, enemy_views)
+	SkillVfx.source_slot = previous
 
 
 ## F3 调试面板文字。

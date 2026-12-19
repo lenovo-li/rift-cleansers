@@ -14,6 +14,11 @@ var _single_btn: Button
 var _backdrop := ShaderMaterial.new()
 var _preview: SubViewportContainer
 var _guide: Label
+var _arena := false
+var _transport := 0
+var _modes: Array[Button] = []
+var _connections: Array[Button] = []
+var _network: VBoxContainer
 
 
 func _ready() -> void:
@@ -50,7 +55,7 @@ func _ready() -> void:
 	box.anchor_bottom = 0.5
 	box.offset_left = -320
 	box.offset_right = 320
-	box.offset_top = -420
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.add_theme_constant_override("separation", 8)
 	add_child(box)
 	var title: Label = Label.new()
@@ -58,7 +63,7 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 48)  # 像素字体取 12 的倍数最清晰
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	_name_edit = _field(box, "名字", NetConfig.player_name)
+	_modes = _selector(box, ["生存挑战", "首领竞技场"], _select_mode)
 	var char_row: HBoxContainer = HBoxContainer.new()
 	char_row.add_theme_constant_override("separation", 8)
 	box.add_child(char_row)
@@ -69,7 +74,8 @@ func _ready() -> void:
 	for id: String in CharacterCatalog.ids():
 		var btn: Button = Button.new()
 		btn.text = CharacterCatalog.get_def(id).name
-		btn.custom_minimum_size = Vector2(110, 40)
+		btn.custom_minimum_size = Vector2(110, 46)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_on_char_select.bind(id))
 		char_row.add_child(btn)
 		_char_buttons.append(btn)
@@ -83,7 +89,8 @@ func _ready() -> void:
 	for id: String in MapCatalog.ids():
 		var btn: Button = Button.new()
 		btn.text = MapCatalog.get_def(id).name
-		btn.custom_minimum_size = Vector2(110, 40)
+		btn.custom_minimum_size = Vector2(110, 46)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.tooltip_text = MapCatalog.get_def(id).desc
 		btn.pressed.connect(_on_map_select.bind(id))
 		map_row.add_child(btn)
@@ -92,23 +99,19 @@ func _ready() -> void:
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc.add_theme_font_size_override("font_size", 16)
 	box.add_child(_desc)
-	_update_char_buttons()
-	_single_btn = _button(box, "单人游戏", _on_single)
-	var arena_row: HBoxContainer = HBoxContainer.new()
-	arena_row.add_theme_constant_override("separation", 12)
-	box.add_child(arena_row)
-	_button(arena_row, "Boss竞技场 单人", _on_boss_arena).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(arena_row, "Boss竞技场 P2P房间", _on_boss_arena_p2p_host).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(box, "Boss竞技场 局域网房间", _on_boss_arena_host)
-	var p2p_row: HBoxContainer = HBoxContainer.new()
-	p2p_row.add_theme_constant_override("separation", 12)
-	box.add_child(p2p_row)
-	_button(p2p_row, "P2P 创建房间", _on_p2p_host).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(p2p_row, "P2P 加入房间", _on_p2p_join).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_port_edit = _field(box, "端口", str(NetConfig.DEFAULT_PORT))
-	_button(box, "局域网创建房间", _on_host)
-	_addr_edit = _field(box, "主机 IP", NetConfig.address)
-	_button(box, "局域网加入房间", _on_join)
+	_connections = _selector(box, ["单人", "P2P 联机", "局域网"], _select_connection)
+	_single_btn = _button(box, "开始挑战", _start_single)
+	_network = VBoxContainer.new()
+	_network.add_theme_constant_override("separation", 8)
+	box.add_child(_network)
+	_name_edit = _field(_network, "名字", NetConfig.player_name)
+	_port_edit = _field(_network, "端口", str(NetConfig.DEFAULT_PORT))
+	_addr_edit = _field(_network, "主机 IP", NetConfig.address)
+	var room := HBoxContainer.new()
+	room.add_theme_constant_override("separation", 8)
+	_network.add_child(room)
+	_button(room, "创建房间", _create_room).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(room, "加入房间", _join_room).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var extra_row: HBoxContainer = HBoxContainer.new()
 	extra_row.add_theme_constant_override("separation", 8)
 	box.add_child(extra_row)
@@ -123,10 +126,10 @@ func _ready() -> void:
 	_button(box, "退出", func() -> void: get_tree().quit())
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.text = "P2P：不在同一个网络也能联机，双方互发一次连接码即可（加密直连，不经过服务器）\n" + \
-			"局域网：主机需要放行 UDP 端口；无加密与鉴权，只在可信网络使用"
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
+	_select_mode(0)
+	_select_connection(0)
 	_single_btn.grab_focus.call_deferred()  # 手柄：十字键 / 摇杆移动焦点，A 确认
 	if not CrashReporter.pending_report.is_empty():
 		_show_crash_notice(CrashReporter.pending_report)
@@ -195,7 +198,62 @@ func _on_map_select(id: String) -> void:
 	_update_char_buttons()
 
 
-## 已选的角色/地图按钮置灰，下方显示两者说明。
+func _selector(parent: Node, labels: Array, handler: Callable) -> Array[Button]:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var buttons: Array[Button] = []
+	for i in labels.size():
+		var btn := _button(row, labels[i], handler.bind(i))
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.append(btn)
+	return buttons
+
+
+func _highlight(buttons: Array[Button], index: int) -> void:
+	for i in buttons.size():
+		var b := buttons[i]
+		if not b.has_meta("caption"):
+			b.set_meta("caption", b.text)
+		b.text = ("✓ " if i == index else "") + str(b.get_meta("caption"))
+		if i == index:
+			var active := StyleBoxFlat.new()
+			active.bg_color = Color("174353")
+			active.border_color = Color("78e0cd")
+			active.set_border_width_all(2)
+			active.set_corner_radius_all(6)
+			for state in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, active)
+			b.add_theme_color_override("font_color", Color("baffea"))
+		else:
+			for state in ["normal", "hover", "pressed"]:
+				b.remove_theme_stylebox_override(state)
+			b.remove_theme_color_override("font_color")
+
+
+func _select_mode(index: int) -> void:
+	_arena = index == 1
+	_highlight(_modes, index)
+	_single_btn.text = "进入首领竞技场" if _arena else "开始生存挑战"
+	_update_char_buttons()
+
+
+func _select_connection(index: int) -> void:
+	_transport = index
+	_highlight(_connections, index)
+	_single_btn.visible = index == 0
+	_network.visible = index != 0
+	_port_edit.get_parent().visible = index == 2
+	_addr_edit.get_parent().visible = index == 2
+	_status.text = ["", "与好友互换连接码，加入时跟随房主的模式和地图。",
+			"仅限可信网络，房主需放行 UDP 端口。加入时填写主机 IP。"][index]
+
+
+func _input(event: InputEvent) -> void:
+	if Settings.track_input(event) and is_instance_valid(_guide):
+		_update_char_buttons()
+
+
 func _update_char_buttons() -> void:
 	var map := MapCatalog.get_def(NetConfig.map_id)
 	_backdrop.set_shader_parameter("accent", map.env.ambient)
@@ -204,55 +262,42 @@ func _update_char_buttons() -> void:
 	for path: Array in UpgradeSystem.Builds.PATHS:
 		if path[1] in CharacterCatalog.get_def(NetConfig.character_id).skills:
 			paths.append("%s  ·  %s + %s" % [path[0], SkillFactory.display_name(path[1]), SkillFactory.display_name(path[2])])
-	_guide.text = "行动简报   /   %s\n\n每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。\n\n移动  WASD    闪避  Shift\n自动施法  T    升级  1–9 / 0\n\n推荐搭配\n\n%s" % [map.name, "\n\n".join(paths)]
-	for i in _char_buttons.size():
-		_char_buttons[i].disabled = (CharacterCatalog.ids()[i] == NetConfig.character_id)
-	for i in _map_buttons.size():
-		_map_buttons[i].disabled = (MapCatalog.ids()[i] == NetConfig.map_id)
+	var goal := "连续挑战首领，争取更快的通关时间。" if _arena else "每 3 分钟迎战一位首领。\n击败全部六位首领即可撤离。"
+	var move := ""
+	for action in ["move_up", "move_left", "move_down", "move_right"]:
+		move += Settings.key_name(Settings.key_of(action))
+	var controls := "移动  左摇杆    闪避  A\n自动施法  Back    菜单  Start" if Settings.using_pad() else \
+			"移动  %s    闪避  %s\n自动施法  T    升级  1–9 / 0" % [move, Settings.dash_label()]
+	_guide.text = "行动简报   /   %s\n\n%s\n\n%s\n\n推荐搭配\n\n%s" % [map.name, goal, controls, "\n\n".join(paths)]
+	_highlight(_char_buttons, CharacterCatalog.ids().find(NetConfig.character_id))
+	_highlight(_map_buttons, MapCatalog.ids().find(NetConfig.map_id))
 	if _desc != null:
 		_desc.text = "%s\n%s：%s" % [CharacterCatalog.get_def(NetConfig.character_id).desc,
 				MapCatalog.get_def(NetConfig.map_id).name, MapCatalog.get_def(NetConfig.map_id).desc]
 
 
-func _on_single() -> void:
+func _start_single() -> void:
 	NetConfig.reset()
 	BossArenaConfig.reset()
+	BossArenaConfig.is_arena_mode = _arena
 	_start()
 
 
-func _on_boss_arena() -> void:
-	_prepare_boss_arena()
-	NetConfig.reset()
-	_start()
-
-
-func _on_boss_arena_host() -> void:
-	_prepare_boss_arena()
-	_read_common()
-	NetConfig.mode = NetConfig.Mode.HOST
-	_start()
-
-
-func _on_boss_arena_p2p_host() -> void:
-	_prepare_boss_arena()
-	_read_common()
-	NetConfig.mode = NetConfig.Mode.HOST
-	NetConfig.p2p = true
-	_start()
-
-
-func _prepare_boss_arena() -> void:
-	"""准备Boss竞技场配置（单人和联机共用）"""
-	_read_common()
-	BossArenaConfig.is_arena_mode = true
-	print("[Menu] 进入 Boss 竞技场模式")
-
-
-func _on_host() -> void:
+func _create_room() -> void:
 	_read_common()
 	BossArenaConfig.reset()
+	BossArenaConfig.is_arena_mode = _arena
 	NetConfig.mode = NetConfig.Mode.HOST
+	NetConfig.p2p = _transport == 1
+	print("[Menu] host arena=%s p2p=%s" % [_arena, NetConfig.p2p])
 	_start()
+
+
+func _join_room() -> void:
+	if _transport == 1:
+		_on_p2p_join()
+	else:
+		_on_join()
 
 
 func _on_join() -> void:
@@ -260,15 +305,6 @@ func _on_join() -> void:
 	BossArenaConfig.reset()
 	NetConfig.mode = NetConfig.Mode.CLIENT
 	NetConfig.address = _addr_edit.text.strip_edges()
-	_start()
-
-
-## P2P 房主：直接进游戏，游戏里弹出邀请面板（暂停中）。
-func _on_p2p_host() -> void:
-	_read_common()
-	BossArenaConfig.reset()
-	NetConfig.mode = NetConfig.Mode.HOST
-	NetConfig.p2p = true
 	_start()
 
 

@@ -192,7 +192,7 @@ func close() -> void:
 
 
 func _update_title() -> void:
-	var pad: bool = Settings.pad_connected()
+	var pad: bool = Settings.using_pad()
 	var keys: String = "十字键移动 + A" if pad else "1-9, 0"
 	var queue_text: String = ("   还有 %d 次" % (_queue - 1)) if _queue > 1 else ""
 	var refresh_text: String = (" (还可刷新 %d 次)" % _can_refresh) if _can_refresh > 0 else ""

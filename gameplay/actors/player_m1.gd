@@ -165,6 +165,8 @@ func _ready() -> void:
 	_mesh = get_node_or_null("Mesh") as MeshInstance3D
 	if _mesh:
 		_apply_model()
+		if control in [ControlMode.LOCAL, ControlMode.PREDICTED] and DisplayServer.get_name() != "headless":
+			_add_compass(cdef.model)
 	_fx_parent = get_parent()
 	if _mesh:
 		_mesh_base = _mesh.position
@@ -440,7 +442,10 @@ func cast_skill(skill_id: String, use_aim: bool = true) -> Dictionary:
 	if result.is_empty():
 		return result
 	stats.on_damage_dealt(int(result.get("hits", 0)), float(result.get("damage", 0.0)), false)
+	var previous := SkillVfx.source_slot
+	SkillVfx.source_slot = net_slot
 	_apply_skill_result(skill_id, result, ctx)
+	SkillVfx.source_slot = previous
 
 	# 装备后处理效果
 	CastModifiers.after_cast(self, skill_id, ctx, result)
@@ -496,7 +501,10 @@ func auto_attack() -> int:
 	var hits: int = victims.size()
 	if hits > 0:
 		stats.on_damage_dealt(hits, dealt_total, true)
+		var previous := SkillVfx.source_slot
+		SkillVfx.source_slot = net_slot
 		SkillFx.auto_attack(_fx_parent, self, attack_kind, _bolt_fx, victims, attack_range, burn, _bolt_color)
+		SkillVfx.source_slot = previous
 		SfxManager.play_attack(_fx_parent, attack_kind, _bolt_fx)
 	return hits
 
@@ -712,7 +720,7 @@ const NO_AIM: Vector3 = Vector3(0, -1000, 0)
 ## 手柄、窗口没有焦点、鼠标在窗口外或没有相机时 has_aim = false（技能回退到自动目标）。
 func _update_mouse_aim() -> void:
 	has_aim = false
-	if Settings.pad_connected() or not get_window().has_focus():
+	if Settings.using_pad() or not get_window().has_focus():
 		return
 	var vp: Viewport = get_viewport()
 	var cam: Camera3D = vp.get_camera_3d()
@@ -810,6 +818,31 @@ func _update_hurt_flash(delta: float) -> void:
 
 
 ## 铁卫低模：身体读顶点色，"Team" 表面用槽位颜色。没有模型时保留灰盒胶囊。
+## 仅本机显示两段职业色弧和朝向箭头，避开敌方危险区的红色完整圆环。
+func _add_compass(model: String) -> void:
+	var marker := MeshInstance3D.new()
+	var geom := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = {"iron_guard": Color("53dafa"), "elementalist": Color("90aaff"),
+			"shadow_walker": Color("dc91ff"), "cleric": Color("ffe491")}.get(model, Color.WHITE)
+	geom.surface_begin(Mesh.PRIMITIVE_TRIANGLES, mat)
+	for side in [-1, 1]:
+		for i in 20:
+			var a := Vector3.FORWARD.rotated(Vector3.UP, side * (0.48 + i * 0.11))
+			var b := Vector3.FORWARD.rotated(Vector3.UP, side * (0.59 + i * 0.11))
+			for point in [a * 0.92, a, b, b, b * 0.92, a * 0.92]:
+				geom.surface_add_vertex(point)
+	for point in [Vector3(-0.2, 0, -0.95), Vector3(0, 0, -1.28), Vector3(0.2, 0, -0.95)]:
+		geom.surface_add_vertex(point)
+	geom.surface_end()
+	marker.mesh = geom
+	marker.position.y = 0.075
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(marker)
+
+
 func _apply_model() -> void:
 	_base_color = SLOT_COLORS[net_slot % SLOT_COLORS.size()]
 	var model: Mesh = ModelLibrary.mesh(CharacterCatalog.get_def(character_id).model)
@@ -906,6 +939,8 @@ func _auto_aim_for_skill(skill_id: String, enemies: Array) -> void:
 
 ## 陨石术落地：表现层播放爆炸。
 func _on_strike_landed(strike: Dictionary, hits: int) -> void:
+	var previous := SkillVfx.source_slot
+	SkillVfx.source_slot = net_slot
 	if strike.get("kind", "") == "knives":
 		SkillVfx.pulse_ring(_fx_parent, strike.center, strike.radius, Color(0.8, 0.8, 0.95, 0.25), 0.2)
 		# 刀扇 8 段第二轮：一圈飞刀从身上再次甩出
@@ -918,3 +953,4 @@ func _on_strike_landed(strike: Dictionary, hits: int) -> void:
 				meteor.get_tier() if meteor != null else 1)
 		if hits > 0:
 			SfxManager.play(_fx_parent, "explode")
+	SkillVfx.source_slot = previous

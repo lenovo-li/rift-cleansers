@@ -1,7 +1,7 @@
 extends SceneTree
 ## 技能特效截图巡检（需要真实渲染，不要加 --headless）：
 ##   godot --path . --script res://tests/vfx_showcase.gd -- --char=iron_guard --level=5 --out=C:/tmp/vfx
-## 依次施放该角色 6 个技能（每个前刷一圈敌人），在施放后若干时刻截图，外加一张跑动截图。
+## 依次施放该角色的技能（每个前刷一圈敌人），在施放后若干时刻截图，外加一张跑动截图。
 
 var _char: String = "iron_guard"
 var _level: int = 5
@@ -14,14 +14,22 @@ var _t: float = 0.0
 var _shots: Array[float] = [0.15, 0.5]
 var _shot_i: int = 0
 var _attack_t: float = 0.0
-## 开局时场景根下已有的子节点（地图、刷怪器、相机等），清理残留特效时保留
-var _baseline: Dictionary = {}
-## --only=id1,id2：只截这些技能（迭代单个特效时用）
-var _only: PackedStringArray = []
+class ErrorLog extends Logger:
+	var failed := false
+
+	func _log_error(_fn: String, _file: String, _line: int, _code: String, _why: String,
+			_notify: bool, kind: int, _trace: Array[ScriptBacktrace]) -> void:
+		if kind != Logger.ERROR_TYPE_WARNING:
+			failed = true
+
+var _only := PackedStringArray()
+var _errors := ErrorLog.new()
+var _finishing := false
 const SLOT_TIME: float = 2.4
 
 
 func _init() -> void:
+	OS.add_logger(_errors)
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--char="):
 			_char = arg.get_slice("=", 1)
@@ -43,16 +51,26 @@ func _init() -> void:
 
 ## 玩家 _ready 之后（第一帧）才有 ability_system。
 func _setup_skills() -> void:
+	_scene._session.level_up.disconnect(_scene._on_level_up)  # 固定巡检技能栏
 	_player.auto_cast = false  # 存档里可能开着自动施放，会把别的技能混进截图
-	for c: Node in _scene.get_children():
-		_baseline[c.get_instance_id()] = true
 	var cdef: Dictionary = CharacterCatalog.get_def(_char)
 	for id: String in cdef.skills:
 		if _only.is_empty() or id in _only:
 			_skills.append(id)
-		if _player.ability_system.get_skill(id) == null:
-			_player.ability_system.add_skill(SkillFactory.create(id))
-		_player.ability_system.set_level(id, _level)
+	if _skills.is_empty() or (not _only.is_empty() and _skills.size() != _only.size()):
+		push_error("[vfx] invalid selection")
+		_finish()
+
+
+func _finish() -> void:
+	_finishing = true
+	_scene._music.stop()
+	_scene.queue_free()
+	await process_frame
+	await create_timer(0.6, true, false, true).timeout
+	OS.remove_logger(_errors)
+	print("[vfx] done failed=", _errors.failed)
+	quit(1 if _errors.failed else 0)
 
 
 func _spawn_ring() -> void:
@@ -66,10 +84,14 @@ func _spawn_ring() -> void:
 func _shot(tag: String) -> void:
 	var img: Image = root.get_viewport().get_texture().get_image()
 	img.resize(img.get_width() / 2, img.get_height() / 2)
-	img.save_png("%s/%s_L%d_%s.png" % [_out, _char, _level, tag])
+	var err := img.save_png("%s/%s_L%d_%s.png" % [_out, _char, _level, tag])
+	if err != OK:
+		push_error("[vfx] save %s err=%d" % [tag, err])
 
 
 func _process(delta: float) -> bool:
+	if _finishing:
+		return false
 	_player.stats.health = _player.stats.max_health
 	_t += delta
 	if _skills.is_empty():
@@ -100,8 +122,7 @@ func _process(delta: float) -> bool:
 	if _t >= SLOT_TIME:
 		_next()
 		if _index >= _skills.size():
-			print("[vfx] done -> ", ProjectSettings.globalize_path(_out))
-			return true
+			_finish()
 	return false
 
 
@@ -116,15 +137,17 @@ func _next() -> void:
 		e.queue_free()
 	_player.ability_system.zones.clear()
 	_player.ability_system.strikes.clear()
-	# 特效节点都挂在场景根下：开局时记下原有子节点，之后新增的一律当残留特效删掉
-	for c: Node in _scene.get_children():
-		# GPUParticles3D 是 ParticleFx 的复用池，Label3D 是 DamageNumbers 的复用池
-		if not _baseline.has(c.get_instance_id()) and not c is GPUParticles3D and not c is Label3D:
-			c.queue_free()
+	# 只管理测试技能，不删除场景中的网格、音效、飘字与粒子池。
+	for old: String in _player.ability_system.equipped.duplicate():
+		_player.ability_system.remove_skill(old)
 	_spawn_ring()
 	var id: String = _skills[_index]
+	_player.ability_system.add_skill(SkillFactory.create(id))
+	_player.ability_system.set_level(id, _level)
 	_player.ability_system.set_cooldown_remaining(id, 0.0)
 	_player.facing = Vector3.FORWARD
 	_player.rotation.y = 0.0
 	var r: Dictionary = _player.cast_skill(id)
+	if r.is_empty():
+		_errors.failed = true
 	print("[vfx] cast %s -> %s" % [id, "ok" if not r.is_empty() else "FAILED"])

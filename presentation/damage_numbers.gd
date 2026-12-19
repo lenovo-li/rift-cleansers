@@ -17,10 +17,12 @@ const COLORS: Array[Color] = [
 	Color(0.5, 0.9, 0.3),     # POISON - 毒绿
 	Color(0.7, 0.5, 1.0)      # LIGHTNING - 紫电
 ]
-const SIZES: Array[int] = [56, 84, 48, 72, 96, 64, 60, 68]
+const SIZES: Array[int] = [52, 68, 48, 72, 96, 64, 60, 68]
 
 static var _pool: Array[Label3D] = []
 static var _next: int = 0
+static var _cells := {}
+static var _window := -1
 static var _host: Node = null
 ## 设置界面开关（默认开）。
 static var enabled: bool = true
@@ -33,7 +35,23 @@ static func spawn(parent: Node, pos: Vector3, amount: float, kind: int = -1) -> 
 		return
 	if kind < 0:
 		kind = Kind.BIG if amount >= BIG_DAMAGE else Kind.NORMAL
+	var cell := Vector3i(floori(pos.x / 3.0), kind, floori(pos.z / 3.0))
+	if kind in [Kind.NORMAL, Kind.BIG]:
+		var window := int(Time.get_ticks_msec() / 120)
+		if window != _window or not is_instance_valid(_host) or not _host.is_ancestor_of(parent) and parent != _host:
+			_window = window
+			_cells.clear()
+		var prior = _cells.get(cell)
+		if is_instance_valid(prior):
+			var total := float(prior.get_meta("total")) + amount
+			prior.set_meta("total", total)
+			prior.text = "Σ%d" % roundi(total)
+			return
 	var label: Label3D = _acquire(parent)
+	if kind in [Kind.NORMAL, Kind.BIG]:
+		_cells[cell] = label
+		label.set_meta("total", amount)
+		label.set_meta("cell", cell)
 	label.text = str(roundi(amount))
 	label.modulate = COLORS[kind]
 	label.font_size = SIZES[kind]
@@ -45,6 +63,7 @@ static func spawn(parent: Node, pos: Vector3, amount: float, kind: int = -1) -> 
 	var is_crit: bool = (kind == Kind.CRIT)
 	label.scale = Vector3.ONE * (1.8 if is_crit else (1.4 if kind == Kind.BIG else 1.0))
 	var tw: Tween = label.create_tween().set_parallel(true)
+	label.set_meta("motion", tw)
 	tw.tween_property(label, "global_position:y", label.global_position.y + (2.0 if is_crit else 1.6), LIFE).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(label, "scale", Vector3.ONE * (1.2 if is_crit else 1.0), 0.15).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tw.tween_property(label, "modulate:a", 0.0, LIFE * 0.5).set_delay(LIFE * 0.5)
@@ -74,4 +93,13 @@ static func _acquire(parent: Node) -> Label3D:
 	# 池满：复用最早的一个（中断它的动画）
 	var reuse: Label3D = _pool[_next]
 	_next = (_next + 1) % POOL_SIZE
+	var motion: Tween = reuse.get_meta("motion")
+	if motion.is_valid():
+		motion.kill()
+	if reuse.has_meta("cell"):
+		var old: Vector3i = reuse.get_meta("cell")
+		if _cells.get(old) == reuse:
+			_cells.erase(old)
+		reuse.remove_meta("cell")
+	reuse.rotation = Vector3.ZERO
 	return reuse

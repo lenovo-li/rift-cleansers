@@ -60,7 +60,7 @@ static func _player_by_slot(tree: SceneTree, slot: int) -> Node3D:
 
 static func _make_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(color.r, color.g, color.b, color.a * vfx_opacity_scale)
+	mat.albedo_color = scaled_color(color)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
@@ -471,7 +471,7 @@ static func shockwave(parent: Node, center: Vector3, radius: float, color: Color
 		mi.mesh = PlaneMesh.new()
 	mi.scale = Vector3(radius * 1.1, 1.0, radius * 1.1)
 	mi.global_position = Vector3(center.x, 0.1, center.z)
-	mi.set_instance_shader_parameter("wave_color", color)
+	mi.set_instance_shader_parameter("wave_color", scaled_color(color))
 	mi.set_instance_shader_parameter("progress", 0.0)
 	var tw: Tween = mi.create_tween()
 	# 线性时间；半径的 ease-out 在 shader 里做，淡出不会被提前
@@ -518,8 +518,8 @@ static func _arc_impl(parent: Node, a: Vector3, b: Vector3, color: Color, sparks
 	if sparks:
 		ParticleFx.burst(parent, "spark", b, 0.5, Color(color, 1.0))
 	var tw: Tween = root.create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.2, 0.05)
-	tw.tween_property(mat, "albedo_color:a", color.a, 0.05)
+	tw.tween_property(mat, "albedo_color:a", scaled_color(Color.WHITE).a * 0.2, 0.05)
+	tw.tween_property(mat, "albedo_color:a", scaled_color(color).a, 0.05)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.15)
 	tw.tween_callback(root.queue_free)
 
@@ -571,6 +571,19 @@ static var shake_enabled: bool = true
 
 ## 技能特效透明度缩放（0.3-1.0），降低可减少眼花缭乱（Settings.apply 写入）。
 static var vfx_opacity_scale: float = 1.0
+static var teammate_opacity: float = 0.6
+static var local_slot := 0
+# 仅在同步生成技能表现时设置。-1 为环境与敌方预警，延迟回调需捕获并恢复来源。
+static var source_slot := -1
+
+
+static func scaled_color(color: Color) -> Color:
+	if source_slot < 0:
+		return color
+	var opacity := vfx_opacity_scale
+	if source_slot != local_slot:
+		opacity *= teammate_opacity
+	return Color(color, color.a * opacity)
 
 
 static func shake_local(tree: SceneTree, strength: float) -> void:

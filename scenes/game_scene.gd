@@ -125,17 +125,7 @@ func _ready() -> void:
 
 	_session.start_game()
 	SfxManager.play(self, "wave_start")  # 开局音效
-	var keys: PackedStringArray = []
-	var slots: Array[String] = _player.ability_system.equipped
-	for i in slots.size():
-		keys.append("%s %s" % [_hud.key_label(i), SkillFactory.display_name(slots[i])])
-	var move: String = "".join([Settings.key_name(Settings.key_of("move_up")), Settings.key_name(Settings.key_of("move_left")),
-			Settings.key_name(Settings.key_of("move_down")), Settings.key_name(Settings.key_of("move_right"))])
-	if Settings.pad_connected():
-		_hud.show_toast("左摇杆 移动  %s  A 闪避  Back 自动施放  Start 菜单" % "  ".join(keys), 5.0)
-	else:
-		_hud.show_toast("%s 移动  %s  %s 闪避  T 自动施放  %s 菜单  F3 联机调试" % [move, "  ".join(keys),
-				Settings.key_name(Settings.key_of("dash")), Settings.key_name(Settings.key_of("pause"))], 5.0)
+	_show_controls()
 	# P2P 房主刚开房（还没有好友）：直接弹出邀请面板；之后可以在菜单里继续邀请
 	if NetConfig.is_host() and NetConfig.p2p and NetConfig.p2p_dir.is_empty() and not NetConfig.bot \
 			and net != null and net.players_by_slot.size() <= 1:
@@ -400,6 +390,25 @@ func _quit_to_menu() -> void:
 		net.shutdown()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func _input(event: InputEvent) -> void:
+	if Settings.track_input(event) and is_instance_valid(_hud) and _session.is_running and not get_tree().paused and _session.game_time < 3.0:
+		_show_controls()
+
+
+func _show_controls() -> void:
+	var keys: PackedStringArray = []
+	var slots: Array[String] = _player.ability_system.equipped
+	for i in slots.size():
+		keys.append("%s %s" % [_hud.key_label(i), SkillFactory.display_name(slots[i])])
+	var move: String = "".join([Settings.key_name(Settings.key_of("move_up")), Settings.key_name(Settings.key_of("move_left")),
+			Settings.key_name(Settings.key_of("move_down")), Settings.key_name(Settings.key_of("move_right"))])
+	if Settings.using_pad():
+		_hud.show_toast("左摇杆 移动  %s  A 闪避  Back 自动施放  Start 菜单" % "  ".join(keys), 3.0)
+	else:
+		_hud.show_toast("%s 移动  %s  %s 闪避  T 自动施放  %s 菜单  F3 联机调试" % [move, "  ".join(keys),
+				Settings.key_name(Settings.key_of("dash")), Settings.key_name(Settings.key_of("pause"))], 3.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:

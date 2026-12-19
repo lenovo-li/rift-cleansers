@@ -10,7 +10,7 @@ const EXPANDED_HEIGHT: int = 500  # 展开模式装备栏高度（两列）
 
 ## 技能栏第 i 格当前绑定的按键名（设置里可改键）。
 static func key_label(i: int) -> String:
-	if Settings.pad_connected():
+	if Settings.using_pad():
 		return Settings.PAD_NAMES["skill_%d" % i]
 	var code: int = Settings.key_of("skill_%d" % i)
 	return "空格" if code == KEY_SPACE else Settings.key_name(code)
@@ -269,7 +269,7 @@ func _process(delta: float) -> void:
 		_status_timer = 0.2
 		_auto_status = _get_auto_cast_status() if player.auto_cast else ""
 	_info_label.text = "Lv%d   %d:%02d   击杀 %d   闪避[%s] %s%s" % [level, int(t / 60.0), int(t) % 60,
-			spawner.kills if spawner else 0, Settings.key_name(Settings.key_of("dash")), dodge,
+			spawner.kills if spawner else 0, Settings.dash_label(), dodge,
 			"   [自动施放%s]" % _auto_status if player.auto_cast else ""]
 	_stats_label.text = "FPS %d   敌人 %d" % [Engine.get_frames_per_second(), spawner.get_enemy_count() if spawner else 0]
 	if not BossArenaConfig.is_arena_mode:

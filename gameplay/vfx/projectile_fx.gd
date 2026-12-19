@@ -84,9 +84,13 @@ static func missile(parent: Node, kind: String, a: Vector3, b: Vector3, color: C
 			ParticleFx.burst(parent, "fire", root.global_position, 0.35 * grow, Color(1.0, 0.55, 0.15))
 	var tw: Tween = root.create_tween()
 	tw.tween_method(fly, 0.0, 1.0, travel)
+	var source := SkillVfx.source_slot
 	tw.tween_callback(func() -> void:
+		var previous := SkillVfx.source_slot
+		SkillVfx.source_slot = source
 		root.queue_free()
-		_missile_impact(parent, kind, b, color, size, tier))
+		_missile_impact(parent, kind, b, color, size, tier)
+		SkillVfx.source_slot = previous)
 
 
 static func _missile_impact(parent: Node, kind: String, p: Vector3, color: Color, size: float, tier: int) -> void:
@@ -148,10 +152,10 @@ static func meteor_fall(parent: Node, center: Vector3, radius: float, delay: flo
 	if rock != null:
 		rock.scale = Vector3.ONE * clampf(radius * 0.28, 0.8, 1.8)
 		rock.set_instance_shader_parameter("glow", 0.8)
-	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.8, 0.4, 1.0) if tier >= 8 else Color(1.0, 0.45, 0.1, 1.0))
+	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.7, 0.32, 0.56) if tier >= 8 else Color(1.0, 0.45, 0.1, 0.64))
 	if trail != null:
 		var r: float = clampf(radius * 0.25, 0.7, 1.5) * (1.3 if tier >= 8 else 1.0)
-		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(r, 9.0, r)), Vector3.ZERO)
+		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(r * 0.8, 7.0, r * 0.8)), Vector3.ZERO)
 	var puffs: Array[int] = [0]
 	var fall: Callable = func(t: float) -> void:
 		if not is_instance_valid(mover):
@@ -192,10 +196,14 @@ static func _meteor_rock(parent: Node, end: Vector3, start: Vector3, time: float
 			rock.rotate_object_local(Vector3(1.0, 0.4, 0.2).normalized(), 0.18)
 	var tw: Tween = mover.create_tween()
 	tw.tween_method(fall, 0.0, 1.0, time).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	var source := SkillVfx.source_slot
 	tw.tween_callback(func() -> void:
+		var previous := SkillVfx.source_slot
+		SkillVfx.source_slot = source
 		mover.queue_free()
 		ParticleFx.burst(parent, "fire", end + Vector3(0, 0.4, 0), 0.7, Color(1.0, 0.5, 0.15))
-		ParticleFx.burst(parent, "debris", end + Vector3(0, 0.3, 0), 0.5, Color(0.3, 0.22, 0.18)))
+		ParticleFx.burst(parent, "debris", end + Vector3(0, 0.3, 0), 0.5, Color(0.3, 0.22, 0.18))
+		SkillVfx.source_slot = previous)
 
 
 ## 附着在目标身上的持续效果。kind：shield 神圣护盾罩；bless 祝福（环绕光点 + 脚下法阵）；mark 死亡标记（头顶倒悬血刃）。

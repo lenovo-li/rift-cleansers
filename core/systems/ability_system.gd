@@ -100,7 +100,7 @@ func cast(skill_id: String, ctx: SkillContext) -> Dictionary:
 	var skill: Skill = _skills[skill_id]
 	ctx.separate_audio = true
 	var result: Dictionary = skill.cast(ctx)
-	chain.resolve(skill_id, ctx, result)
+	chain.resolve(skill_id, ctx, result, skill.level)
 	# 技能可以用 result.cooldown 覆盖本次冷却（影步击杀刷新、处决斩杀返还）
 	_cooldowns[skill_id] = float(result.get("cooldown", skill.get_cooldown())) * cooldown_mult \
 			* float(cooldown_overrides.get(skill_id, 1.0))

@@ -241,17 +241,15 @@ static func _option(type: String, id: String, title: String, desc: String, weigh
 
 
 static func _tier_hint(skill: Skill, next_level: int) -> String:
-	var hints: PackedStringArray = []
-	if next_level in skill.get_tier_thresholds():
-		hints.append("★ 进化到第 %d 段" % (skill.get_tier_thresholds().find(next_level) + 1))
-	else:
-		hints.append(str(Chain.MOVES[skill.skill_id][2]))
-	hints.append("范围 +5%")
-	if next_level > 8 and next_level % 2 == 0:
-		hints.append("✦ 特效增强")
-	if next_level % 10 == 0:
-		hints.append("✧ 里程碑爆发")
-	return "  ".join(hints)
+	var tiers := skill.get_tier_thresholds()
+	var index := tiers.find(next_level)
+	var growth: Array = Skill.Catalog.EVOLUTIONS[skill.skill_id]
+	if index > 0:
+		return "★ " + str(growth[index - 1])
+	for i in range(1, tiers.size()):
+		if tiers[i] > next_level:
+			return "印记强化\nLv%d  %s" % [tiers[i], growth[i - 1]]
+	return "Lv%d  ·  %s" % [next_level, Chain.MOVES[skill.skill_id][2]]
 
 
 static func _new_skill_desc(skill_id: String) -> String:

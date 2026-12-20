@@ -106,7 +106,7 @@ func restore(value: int, slots: Array) -> void:
 	remaining = minf(WINDOW, (value >> 6) * 0.1)
 
 
-func resolve(id: String, ctx: SkillContext, result: Dictionary) -> void:
+func resolve(id: String, ctx: SkillContext, result: Dictionary, level := 1) -> void:
 	if id not in MOVES or result.is_empty():
 		return
 	# 空挥不吃印记，位移、辅助、布置区域在出手时即有效。
@@ -121,11 +121,13 @@ func resolve(id: String, ctx: SkillContext, result: Dictionary) -> void:
 	elif id in ["fireball", "smite", "arcane_barrage", "ice_lance", "poison_blade", "chain_lightning", "shield_bash"] and ctx.contact_strength > 0:
 		center = ctx.contact_position
 	center.y = 0
-	var power := 1.0 + 0.12 * (int(result.get("tier", 1)) - 1)
+	var tier := int(result.get("tier", 1))
+	# 每一级都推进印记成长，跨进化点不回退，8 级后不再放大群体控制。
+	var power := 1.0 + 0.06 * (mini(level, 8) - 1) + 0.06 * (tier - 1)
 	var info := {"depth": depth, "point": center, "from": point if depth > 1 else ctx.origin,
 			"label": MOVES[id][2], "rune": MOVES[id][1]}
 	result.combo = info
-	_signature(id, ctx, center, power)
+	_signature(id, ctx, center, power, tier)
 	if depth > 1:
 		info.label = rune(last)[1]
 		_link(ctx, center, rune(last)[0], power)
@@ -164,7 +166,10 @@ static func _aid(ctx: SkillContext, shield: float, healing: float, radius := 9.0
 			ally.heal(healing * ctx.heal_mult)
 
 
-static func _signature(id: String, ctx: SkillContext, center: Vector3, power: float) -> void:
+static func _signature(id: String, ctx: SkillContext, center: Vector3, power: float, tier: int) -> void:
+	# 5 级新星已结算强化击退，保留击退速度，避免被一级牵引覆盖。
+	if tier >= 5 and id in ["frost_nova", "holy_nova"]:
+		return
 	match id:
 		"charge":
 			var trail := GroundZone.new(ctx.origin, center, 0.85, 8.0 * power * ctx.damage_mult, 1.6)
@@ -224,16 +229,16 @@ static func _link(ctx: SkillContext, center: Vector3, token: String, power: floa
 			return
 	for t in _near(ctx, center, 5.0, 8):
 		if token == "战意":
-			_move_enemy(t, center, -7.0)
+			_move_enemy(t, center, -7.0 * power)
 		var st := Reactions.status_of(t)
 		if st == null:
 			continue
 		match token:
 			"余烬": st.apply_burn(12.0 * power * ctx.damage_mult, 3.0, 24.0)
-			"霜印": st.apply_shocked(3, 3.5, 22.0)
-			"暗印": st.apply_mark(0.25, 4.0)
+			"霜印": st.apply_shocked(3, 3.5 * power, 22.0)
+			"暗印": st.apply_mark(0.25, 4.0 * power)
 			"刃毒": st.apply_poisoned(10.0 * power * ctx.damage_mult, 3.0, 0.5, 25.0)
-			"天罚": st.apply_weakened(0.3, 3.0)
+			"天罚": st.apply_weakened(0.3, 3.0 * power)
 
 
 static func _finish(ctx: SkillContext, center: Vector3, title: String, power: float, result: Dictionary) -> void:

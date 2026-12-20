@@ -124,7 +124,9 @@ func _update() -> void:
 	var current: String = route[focus]
 	_label("%s    ·    %s    /    %s" % [SkillFactory.display_name(current), Chain.Catalog.DATA[current].summary,
 			Chain.MOVES[current][2]], Rect2(44, 713, 1410, 38), 22, Color("f2e9d8"))
-	_label("点击技能或用方向键切换路线。灰白技能可在升级时学习，图谱仅供预览。", Rect2(44, 767, 1430, 38), 19, FAINT)
+	var growth: Array = Chain.Catalog.EVOLUTIONS[current]
+	_label("Lv3   %s      /      Lv5   %s      /      Lv8   %s" % growth, Rect2(44, 767, 1200, 38), 20, FAINT)
+	_label("点击或用方向键预览", Rect2(1290, 767, 240, 38), 19, FAINT)
 	queue_redraw()
 
 

@@ -99,6 +99,19 @@ func test_combo_effects() -> String:
 	return ""
 
 
+func test_evolution_previews() -> String:
+	for id in Skill.Catalog.DATA:
+		var skill := SkillFactory.create(id)
+		for i in 3:
+			var level := Skill.Catalog.TIERS[i + 1]
+			var hint := UpgradeSystem._tier_hint(skill, level)
+			if not hint.begins_with("★ ") or hint.length() < 5:
+				return "进化文案缺失 " + id
+			if hint.substr(2) not in UpgradeSystem._tier_hint(skill, level - 1):
+				return "进化预告不一致 " + id
+	return ""
+
+
 func test_offered_chains() -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 47

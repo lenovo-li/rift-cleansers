@@ -3,20 +3,20 @@ extends RefCounted
 const CELL := 1.5
 var frame := -1
 var enemies: Array[Node] = []
-var _cells := {}
+var _cells: Dictionary[Vector2i, Array] = {}
 var _buckets: Array[Array] = []
 var _positions := PackedVector3Array()
 var _radii := PackedFloat32Array()
 var _push := PackedVector3Array()
 var _next_separation := -1
-const NEIGHBORS := [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
-	Vector2i(-1,-1), Vector2i(1,-1), Vector2i(-1,1), Vector2i(1,1)]
+var _largest_radius := 0.0
 
 
 func rebuild(nodes: Array[Node]) -> void:
 	frame = Engine.get_physics_frames()
 	enemies = nodes
 	_cells.clear()
+	_largest_radius = 0.0
 	var n := nodes.size()
 	var solve := frame >= _next_separation
 	if solve:
@@ -29,11 +29,12 @@ func rebuild(nodes: Array[Node]) -> void:
 		var e := nodes[i] as Enemy
 		var pos := e.global_position
 		pos.y = 0
-		_positions[i] = pos
-		_radii[i] = 0.4 * e.def.body_scale if e.def else 0.4
 		var cell := Vector2i(floori(pos.x / CELL), floori(pos.z / CELL))
 		if solve:
-			_accumulate(i, cell, pos)
+			_positions[i] = pos
+			_radii[i] = 0.4 * e.def.body_scale if e.def else 0.4
+			_accumulate(i, pos)
+			_largest_radius = maxf(_largest_radius, _radii[i])
 		if not _cells.has(cell):
 			var k := _cells.size()
 			if k >= _buckets.size():
@@ -47,24 +48,31 @@ func rebuild(nodes: Array[Node]) -> void:
 				(nodes[i] as Enemy).separation = _push[i]
 
 
-func _accumulate(i: int, cell: Vector2i, pos: Vector3) -> void:
+func _accumulate(i: int, pos: Vector3) -> void:
 	var force := Vector3.ZERO
-	for offset: Vector2i in NEIGHBORS:
-		var bucket: Variant = _cells.get(cell + offset)
-		if bucket == null:
-			continue
-		for j: int in bucket:
-			var delta := pos - _positions[j]
-			var radius := _radii[i] + _radii[j]
-			var d2 := delta.length_squared()
-			if d2 >= radius * radius:
+	# Only earlier actors are in the grid. Bound the scan by their largest radius.
+	# This also covers oversized bosses across more than one cell.
+	var radius_i := _radii[i]
+	var reach := radius_i + _largest_radius
+	var first_z := floori((pos.z - reach) / CELL)
+	var end_z := floori((pos.z + reach) / CELL) + 1
+	for x in range(floori((pos.x - reach) / CELL), floori((pos.x + reach) / CELL) + 1):
+		for z in range(first_z, end_z):
+			var bucket: Variant = _cells.get(Vector2i(x, z))
+			if bucket == null:
 				continue
-			if d2 < 0.0001:
-				delta = Vector3.RIGHT.rotated(Vector3.UP, (i * 31 + j) * 2.4) * 0.01
-				d2 = 0.0001
-			var impulse := delta * (1.0 / sqrt(d2) - 1.0 / radius)
-			force += impulse
-			_push[j] -= impulse
+			for j: int in bucket:
+				var delta := pos - _positions[j]
+				var radius := radius_i + _radii[j]
+				var d2 := delta.length_squared()
+				if d2 >= radius * radius:
+					continue
+				if d2 < 0.0001:
+					delta = Vector3.RIGHT.rotated(Vector3.UP, (i * 31 + j) * 2.4) * 0.01
+					d2 = 0.0001
+				var impulse := delta * (1.0 / sqrt(d2) - 1.0 / radius)
+				force += impulse
+				_push[j] -= impulse
 	_push[i] = force
 
 

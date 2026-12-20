@@ -50,3 +50,37 @@ func test_spawn_batches_stop_during_recovery() -> String:
 	director.free()
 	session.free()
 	return "" if ok else "恢复期仍有补怪"
+
+
+func test_enemy_grid_matches_pairwise_forces() -> String:
+	var grid := preload("res://gameplay/spawn/enemy_grid.gd").new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 72463
+	var count := 180
+	grid._positions.resize(count)
+	grid._radii.resize(count)
+	grid._push.resize(count)
+	for i in count:
+		var p := Vector3(rng.randf_range(-5,5), 0, rng.randf_range(-5,5))
+		grid._positions[i] = p
+		grid._radii[i] = 1.94 if i == 39 else rng.randf_range(0.28,0.6)
+		grid._accumulate(i, p)
+		grid._largest_radius = maxf(grid._largest_radius, grid._radii[i])
+		var cell := Vector2i(floori(p.x/grid.CELL), floori(p.z/grid.CELL))
+		if not grid._cells.has(cell):
+			grid._cells[cell] = []
+		grid._cells[cell].append(i)
+	for i in count:
+		var expected := Vector3.ZERO
+		for j in count:
+			if i == j:
+				continue
+			var d: Vector3 = grid._positions[i] - grid._positions[j]
+			var radius: float = grid._radii[i] + grid._radii[j]
+			if d.length_squared() < 0.0001:
+				d = Vector3.RIGHT.rotated(Vector3.UP, (maxi(i,j)*31 + mini(i,j))*2.4) * (0.01 if i > j else -0.01)
+			if d.length() < radius:
+				expected += d.normalized() - d / radius
+		if grid._push[i].distance_to(expected) > 0.00001:
+			return "enemy grid mismatch at %d" % i
+	return ""

@@ -209,7 +209,9 @@ func _animate_body(delta: float) -> void:
 		_anim_punch = 1.0
 	_last_hurt_flash = _hurt_flash
 	_anim_punch = move_toward(_anim_punch, 0.0, delta * 6.0)
-	_anim_down = move_toward(_anim_down, 1.0 if is_dead else 0.0, delta * 4.0)
+	_anim_down = move_toward(_anim_down, 1.0 if is_dead else 0.0, delta * (2.65 if is_dead else 3.4))
+	var tipping := smoothstep(0.12, 0.92, _anim_down)
+	var buckle := sin(PI * _anim_down)
 	var bob: float = absf(sin(_anim_phase)) * 0.12 * run
 	var breathe: float = sin(_anim_phase * 1.3) * 0.015 * (1.0 - run)
 	var stretch: float = 0.25 if dashing else 0.0
@@ -221,9 +223,9 @@ func _animate_body(delta: float) -> void:
 		sy = 1.0
 		sxz = 1.0
 		stretch = 0.0
-	_mesh.position = _mesh_base + Vector3(0, bob + _anim_down * 0.2, 0)
-	_mesh.rotation = Vector3(_anim_lean - (0.35 if dashing else 0.0),
-			0.0, _anim_roll + sin(_anim_phase) * 0.05 * run + _anim_down * 1.45)
+	_mesh.position = _mesh_base + Vector3(0, bob + tipping * 0.23 - buckle * 0.05, 0)
+	_mesh.rotation = Vector3(_anim_lean - (0.35 if dashing else 0.0) - buckle * 0.29,
+			0.0, _anim_roll + sin(_anim_phase) * 0.05 * run + tipping * 1.45)
 	_mesh.scale = Vector3(sxz, sy, sxz * (1.0 + stretch))
 	if _rig != null:
 		_rig.update(delta, _anim_phase, 0.0 if dashing else run, _anim_punch, _anim_down, dashing)

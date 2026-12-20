@@ -52,8 +52,8 @@ func remove(id: int, killed: bool = false) -> void:
 		return
 	var mi: MeshInstance3D = v.node
 	if killed:
-		SkillVfx.death(get_parent(), v.target, mi.mesh, float(v.height), v.color, bool(v.elite), mi.scale.x)
-		SfxManager.play(get_parent(), "explode" if v.elite else "death")
+		# The audio already arrives through the positional SFX event.
+		SkillVfx.death(get_parent(), mi, v.type, v.color, bool(v.elite))
 	mi.queue_free()
 	_views.erase(id)
 
@@ -70,7 +70,7 @@ func _create(r: Dictionary) -> Dictionary:
 	mi.global_position = r.pos + mi.position
 	var is_boss: bool = SpawnerScript.BOSS_DEFS.has(r.type)
 	var animator: EnemyAnimator = EnemyAnimator.new(mi, def.move_speed) if base is ShaderMaterial else null
-	return {"anim": animator, "node": mi, "target": r.pos, "hp": r.hp, "seen": Time.get_ticks_msec(), "flash": 0.0,
+	return {"type": def.enemy_id, "anim": animator, "node": mi, "target": r.pos, "hp": r.hp, "seen": Time.get_ticks_msec(), "flash": 0.0,
 		"base": base, "height": mi.position.y, "is_boss": is_boss, "color": Enemy.look_color(def, r.elite), "elite": elite or is_boss,
 		"max_hp": def.max_health * (Enemy.ELITE_HEALTH_MULT if elite else 1.0)}
 

@@ -15,10 +15,12 @@ var _out: String = "user://enemy_anim"
 var _views: Array = []  # [MeshInstance3D, EnemyAnimator]
 var _i: int = -1
 var _t: float = 0.0
+var _fall := false
 var _warm: float = 0.0
 
 
 func _init() -> void:
+	_fall = "--fall" in OS.get_cmdline_user_args()
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
@@ -56,7 +58,7 @@ func _init() -> void:
 			mi.scale *= 1.8 / (mi.mesh.get_aabb().size.y * mi.scale.y)
 		mi.position = Vector3((col - (2.5 if boss else 2.0)) * 2.3, row * 1.9, -row * 2.1)
 		mi.rotation.y = deg_to_rad(158)
-		_views.append([mi, EnemyAnimator.new(mi, def.move_speed), def.move_speed])
+		_views.append([mi, EnemyAnimator.new(mi, def.move_speed), def.move_speed, def, boss])
 	var cam := Camera3D.new()
 	world.add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -72,6 +74,28 @@ func _process(delta: float) -> bool:
 		_warm += delta
 		if _warm > 1.0:
 			_next()
+		return false
+	if _fall:
+		if _t == 0.0:
+			for v in _views:
+				SkillVfx.death(root, v[0], v[3].enemy_id, v[3].color, v[4])
+				v[0].hide()
+			if SkillVfx._ghost_pool._items.size() != _views.size():
+				quit(1)
+				return false
+		_t += delta
+		if _t >= 0.3 and _i == 0:
+			_i = 1
+			var err := root.get_texture().get_image().save_png(_out.path_join("falls.png"))
+			if err != OK:
+				quit(1)
+		if _t > 1.12:
+			for item in SkillVfx._ghost_pool._items:
+				if item.visible:
+					quit(1)
+					return false
+			print("[Art.Fall] released=", _views.size())
+			quit()
 		return false
 	_t += delta
 	if _t >= float(SHOTS[_i][2]):

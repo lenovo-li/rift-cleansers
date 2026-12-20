@@ -544,34 +544,53 @@ static func _filament(mi: MeshInstance3D, color: Color, bolt: bool, duration: fl
 		tw.tween_callback(mi.queue_free)
 
 
-## 敌人死亡：原地留下一个溶解中的残影 + 碎屑。同时存在的残影有上限，超出时只放碎屑。
-## 不录制：联机客户端收到 "dead" 事件时用自己的敌人视图网格播放同一效果。
-static func death(parent: Node, pos: Vector3, mesh: Mesh, height: float, color: Color, elite: bool, scale: float = 1.0) -> void:
-	if parent == null or not parent.is_inside_tree():
+enum Fall { COLLAPSE, ASCEND, BREAK, BURST }
+
+
+static func fall_mode(id: String) -> int:
+	match id:
+		"frost_wraith", "necromancer", "frost_lich", "void_reaper": return Fall.ASCEND
+		"skeleton", "sand_scarab", "sand_colossus", "rotwood_treant": return Fall.BREAK
+		"imp", "bloater", "spore_shambler", "ember_tyrant": return Fall.BURST
+	return Fall.COLLAPSE
+
+
+## Copy pose and orientation before releasing the actor. Clients use their interpolated view.
+static func death(parent: Node, source: MeshInstance3D, id: String, color: Color, elite: bool) -> void:
+	if not VfxKit.enabled() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
-	var mid: Vector3 = pos + Vector3(0, maxf(height, 0.8 * scale), 0)
-	ParticleFx.burst(parent, "debris", mid, 1.3 if elite else 0.8, color.darkened(0.2))
+	var mode := fall_mode(id)
+	var mid := source.global_position + Vector3.UP * 0.73 * source.scale.x
+	var preset: String = ["debris", "magic", "shard", "smoke"][mode]
+	if id in ["imp", "ember_tyrant"]:
+		preset = "fire"
+	ParticleFx.burst(parent, preset, mid, 1.0 if elite else 0.65, color)
 	if elite:
-		ParticleFx.burst(parent, "star", mid, 1.2, color)
-	if mesh == null or not VfxKit.enabled():
+		ParticleFx.burst(parent, "star", mid, 0.64, color)
+	if source.mesh == null:
 		return
 	if _dissolve_mat == null:
 		_dissolve_mat = ShaderMaterial.new()
 		_dissolve_mat.shader = DissolveShader
 		_dissolve_mat.set_shader_parameter("noise_tex", _noise_tex())
+		print_verbose("[Survive.Fall] initialized capacity=%d" % MAX_GHOSTS)
 	var mi := _ghost_pool.acquire(parent, _dissolve_mat)
 	if mi == null:
 		return
-	mi.mesh = mesh
+	mi.mesh = source.mesh
+	mi.global_transform = source.global_transform
+	mi.extra_cull_margin = 2.5
 	mi.set_instance_shader_parameter("progress", 0.0)
-	mi.global_position = pos + Vector3(0, height, 0)
-	mi.scale = Vector3.ONE * scale
-	# 低模（ArrayMesh）自带顶点色，不再叠加代表色；灰盒胶囊没有顶点色，用代表色
-	mi.set_instance_shader_parameter("base_color", color if mesh is PrimitiveMesh else Color.WHITE)
-	var tw: Tween = mi.create_tween().set_parallel(true)
-	tw.tween_method(func(v: float) -> void: mi.set_instance_shader_parameter("progress", v), 0.0, 1.0, 0.35)
-	tw.tween_property(mi, "scale", Vector3(1.15, 0.7, 1.15) * scale, 0.35)
-	tw.chain().tween_callback(mi.hide)
+	mi.set_instance_shader_parameter("mode", mode)
+	mi.set_instance_shader_parameter("edge_color", color.lightened(0.25))
+	mi.set_instance_shader_parameter("base_color", color if source.mesh is PrimitiveMesh else Color.WHITE)
+	for key in ["anim_a", "anim_b"]:
+		var pose = source.get_instance_shader_parameter(key)
+		mi.set_instance_shader_parameter(key, pose if pose is Vector4 else Vector4.ZERO)
+	var duration: float = [0.66, 0.8, 0.59, 0.43][mode]
+	var tw := mi.create_tween()
+	tw.tween_method(func(t: float) -> void: mi.set_instance_shader_parameter("progress", t), 0.0, 1.0, duration * (1.23 if elite else 1.0))
+	tw.tween_callback(mi.hide)
 
 
 static var _contacts := MeshPool.new(16)
@@ -634,6 +653,7 @@ static func reset_counters() -> void:
 	_quad = null
 	_shock_mat = null
 	_dissolve_mat = null
+	print_verbose("[Survive.Fall] release pool")
 	_ghost_pool.clear()
 	_wave_pool.clear()
 

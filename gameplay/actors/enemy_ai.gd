@@ -454,8 +454,7 @@ func die() -> void:
 	is_alive = false
 	current_health = 0.0
 	remove_from_group("enemies")
-	SkillVfx.death(effects_parent, global_position, _mesh.mesh, _mesh.position.y, look_color(def, elite_mod),
-			is_elite() or self is Boss, _mesh.scale.x)
+	SkillVfx.death(effects_parent, _mesh, def.enemy_id, look_color(def, elite_mod), is_elite() or self is Boss)
 	if is_elite() or self is Boss:
 		SfxManager.play_at(effects_parent, "explode", global_position)
 	else:

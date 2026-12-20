@@ -92,3 +92,11 @@ func test_skill_trace_catalog() -> String:
 		if spec.size() != 4 or spec[1] <= 0 or spec[3] <= 0 or not String(spec[2]).is_valid_html_color():
 			return "invalid skill trace " + id
 	return ""
+
+
+func test_particle_preset_textures() -> String:
+	for preset in ParticleFx.PRESETS.values():
+		var path := ParticleFx.TEX_DIR + str(preset.tex)
+		if not ResourceLoader.exists(path) or not load(path) is Texture2D:
+			return "粒子贴图缺失或无法加载 " + path
+	return ""

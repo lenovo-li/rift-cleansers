@@ -55,3 +55,6 @@ ice_servers.json
 
 # Godot DLL 加载临时副本
 addons/**/*~*.dll
+
+# Blender 可重新渲染的检查图
+/tools/blender/previews/

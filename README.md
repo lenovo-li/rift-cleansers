@@ -3,7 +3,7 @@
 > 1-4 人合作肉鸽动作游戏 | Co-op Roguelike Action Game
 
 [![Godot](https://img.shields.io/badge/Godot-4.7.2-blue.svg)](https://godotengine.org/)
-[![状态](https://img.shields.io/badge/状态-发布准备-green.svg)]()
+![版本](https://img.shields.io/badge/version-0.5.0-green.svg)
 
 ---
 
@@ -24,18 +24,22 @@
 
 ## 🚀 快速开始
 
-### 环境要求
+### Windows x64
+
+解压 `Survive-v0.5.0-Windows-x64.zip`，双击 `Survive.exe`。将同一压缩包里的 PCK 和 DLL 与程序放在同一目录。联机时请使用相同版本。
+
+### 从源码运行
 
 - Godot 4.7.2+
-- Git 2.45+
+- Git 2.45+ 和 Git LFS
 - Windows 10/11（手柄支持 Xbox 布局）
-
-### 运行游戏
 
 ```bash
 # 克隆仓库
-git clone <repository-url>
+git lfs install
+git clone https://github.com/lenovo-li/rift-cleansers.git Survive
 cd Survive
+git lfs pull
 
 # 在 Godot 中打开项目
 godot --path . --editor
@@ -48,7 +52,7 @@ godot --path . scenes/menu.tscn
 
 **键盘鼠标**：
 - WASD 移动 · 空格/Q/E/R/F/C 六个技能 · Shift 闪避
-- 1–9 / 0 选升级 · T 自动施放 · Esc 菜单
+- 1–9 / 0 选升级 · K 连招图谱 · T 自动施放 · Esc 菜单
 
 **手柄（Xbox 布局）**：
 - 左摇杆移动 · A 闪避 · X/Y/B/LB/RB/RT 技能
@@ -79,6 +83,12 @@ godot --path . scenes/menu.tscn -- --join=192.168.1.100 --name=玩家2 --char=sh
 | 元素术士 | 远程法师 | 900 | 燃烧→爆燃、减速→碎裂 |
 | 影行者 | 刺客 | 760 | 死亡标记放大伤害，刷新影步 |
 | 牧师 | 辅助 | 1000 | 治疗、护盾、祝福、复活 |
+
+### 连招与进化
+
+每个职业有 10 个技能，一局最多装备 6 个。起手留下印记，5 秒内使用匹配的第二招触发印记，再在 5 秒内接上第三招完成终结。三招不能重复。按 K 预览可选路线及 3、5、8 级的进化效果。
+
+元素术士用火球术接寒冰新星，第三招用冰枪术可触发「极夜」，改用陨石术可触发「日陨」。
 
 ### 地图（4 张）与 Boss
 
@@ -140,7 +150,7 @@ godot --path . scenes/menu.tscn -- --join=192.168.1.100 --name=玩家2 --char=sh
 - **音乐**：每张地图 3 首（探索/战斗/Boss），MIDI 作曲 + FluidSynth 渲染
 - **音效**：程序化生成（已替换 Kenney 素材）
 - 战斗曲淡出后保留进度，重返战斗时主曲和鼓层一起续播。首领登场、阶段变化、击败有独立提示音。联机保留咆哮和爆炸的位置。
-- 重新生成时先运行 `tools/audio/compose_music.py`，再运行 `tools/audio/score_layers.py` 生成鼓层与提示音。
+- 重新生成时先运行 `tools/audio/compose_music.py`，随后运行 `tools/audio/score_layers.py`，最后运行 `tools/audio/forge_audio.py` 生成发布版音效和音乐层。
 
 ---
 
@@ -231,33 +241,6 @@ godot --path . --script res://tests/vfx_showcase.gd -- --char=elementalist --lev
 
 ---
 
-## 📊 性能与平衡
-
-### 性能指标
-
-阶段二在 RTX 5070 Ti Laptop 上实测，Godot 4.7.2、Forward+、1080p 高画质、种子 351，关闭命中停顿和垂直同步。预热 5 秒，用单调时钟采样 15 秒。各测一次，仅用于同机对照。
-
-| 场景 | 平均 FPS | 最慢 1% 折算 FPS | P99 帧耗时 |
-| --- | ---: | ---: | ---: |
-| 500 敌人，优化前 | 263.1 | 60.0 | 14.04 ms |
-| 500 敌人，优化后 | 330.1 | 88.7 | 9.22 ms |
-| 1000 敌人，优化后 | 187.4 | 51.3 | 17.58 ms |
-
-默认压力测试检查平均帧率和敌人数。加 `--strict` 后还要求最慢 1% 折算达到 60 FPS。1000 敌人尚未满足稳定 60 FPS。无头联机压测只验证同步，不能替代多机渲染测试。
-
-### 旧版数值平衡记录（技能表调整前，机器人 + 自动施放，灰烬王城，12 个种子）
-
-| 角色 | 胜率 |
-|---|---|
-| 铁卫 | 9/11（1 局机器人没去打 Boss 超时） |
-| 元素术士 | 12/12 |
-| 影行者 | 9/12 |
-| 牧师 | 12/12 |
-
-定位是爽游，胜率高可以接受。平衡只拉高明显落后的角色，不削弱强势角色。
-
----
-
 ## 📦 设置与发布
 
 ### 游戏设置
@@ -270,22 +253,6 @@ godot --path . --script res://tests/vfx_showcase.gd -- --char=elementalist --lev
 - **存档**：`user://save.json`，版本迁移，损坏时备份为 `.corrupt`
 - **崩溃日志**：`user://crash_reports/`（只在本机，不上传）
 - **成就**：本地存档，不依赖 Steam
-
----
-
-## 📖 技术文档
-
-| 文档 | 内容 |
-|---|---|
-| [技术文档索引](docs/00_TECHNICAL_DOCUMENT_INDEX.md) | 文档导航和关系 |
-| [技术栈决策](docs/01_TECHNOLOGY_STACK_DECISION.md) | 为什么选择 Godot？技术对比 |
-| [联机架构](docs/02_MULTIPLAYER_ARCHITECTURE_DESIGN.md) | 1-4 人主机权威网络设计 |
-| [游戏架构](docs/03_GAMEPLAY_TECHNICAL_ARCHITECTURE.md) | 模块划分、数据驱动、战斗规则 |
-| [性能架构](docs/04_PERFORMANCE_AND_ENTITY_ARCHITECTURE.md) | 大量敌人实现方案 |
-| [开发路线图](docs/07_DEVELOPMENT_PHASES_ROADMAP.md) | 已完成里程碑总结 |
-| [技术风险](docs/09_TECHNICAL_RISK_REGISTER.md) | 风险识别与应对结果 |
-
-完整设计文档：[裂界清扫者_设计文档集_v0.3/](裂界清扫者_设计文档集_v0.3/)
 
 ---
 
@@ -314,7 +281,6 @@ godot --path . --script res://tests/vfx_showcase.gd -- --char=elementalist --lev
 
 - **开发者**：[@lenovo-li](https://github.com/lenovo-li)
 - **引擎**：Godot 4.7.2 (MIT)
-- **开发时间线**：M1-M5（单人灰盒 → 联机原型 → 美化扩展 → 内容扩展 → 打磨）→ 发布准备
 
 ---
 
@@ -326,7 +292,7 @@ godot --path . --script res://tests/vfx_showcase.gd -- --char=elementalist --lev
 
 ### 使用的第三方资源
 
-- Kenney Impact Sounds / Particle Pack（CC0）
+- Kenney Particle Pack（CC0）
 - Fusion Pixel Font（SIL OFL 1.1）
 
 ---

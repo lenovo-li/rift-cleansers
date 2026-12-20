@@ -28,10 +28,10 @@ static func upgrade_index(choices: Array, abilities: AbilitySystem) -> int:
 		var weight := 1
 		match choice.type:
 			"skill_new":
-				weight = 60
+				weight = 90 if not UpgradeSystem.route_for(choice, abilities.equipped).is_empty() else 60
 				for path in UpgradeSystem.Builds.PATHS:
 					if (choice.id == path[1] and path[2] in abilities.equipped) or (choice.id == path[2] and path[1] in abilities.equipped):
-						weight = 85
+						weight = maxi(weight, 85)
 			"skill_up":
 				weight = 50 + abilities.get_level(choice.id)
 				if abilities.get_level(choice.id) in [2, 4, 7]:

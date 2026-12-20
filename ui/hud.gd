@@ -32,6 +32,7 @@ var _info_label: Label
 var _stats_label: Label  # 敌人数常驻
 var _items_label: RichTextLabel
 var _items_expanded: bool = false  # Tab 展开装备栏
+var _combo_label: Label
 var _skill_panels: Array[Dictionary] = []
 var _boss_box: PanelContainer
 var _boss_hint: Label
@@ -189,6 +190,11 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 
 
 func _build_skill_bar() -> void:
+	_combo_label = _label(self, 20)
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo_label.add_theme_stylebox_override("normal", UiTheme.frame(Color("091321e6"), Color("675435"), 4))
+	_place(_combo_label, Vector4(0.5, 1, 0.5, 1), Vector4(-275, -202, 275, -164))
+	_combo_label.hide()
 	var row := HBoxContainer.new()
 	_place(row, Vector4(0.5, 1, 0.5, 1), Vector4(-355, -150, 355, -22))
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -378,6 +384,11 @@ func _update_team() -> void:
 
 func _update_skills() -> void:
 	var abilities: AbilitySystem = player.ability_system
+	var chain := abilities.chain
+	var finish := not chain.first.is_empty()
+	var accent := Color("ffd28c") if finish else Color("72ffe1")
+	_combo_label.visible = chain.remaining > 0
+	var hints := PackedStringArray()
 	for i in _skill_panels.size():
 		var p: Dictionary = _skill_panels[i]
 		p.key.text = key_label(i)
@@ -389,6 +400,7 @@ func _update_skills() -> void:
 			p.cooling = false
 		if skill == null:
 			p.panel.modulate = Color(1, 1, 1, 0.54)
+			p.style.border_color = Color("796b59")
 			p.timer.text = "◇"
 			p.name.text = ""
 			p.cd.visible = false
@@ -408,6 +420,14 @@ func _update_skills() -> void:
 			var progress := 1.0 - remaining / maxf(skill.get_cooldown(), 0.001)
 			p.cd.size = Vector2(92 * clampf(progress, 0, 1), 4)
 		p.style.border_color = Color("796b59") if p.cooling else Color("eac47d")
+		if chain.accepts(id) and not p.cooling:
+			p.style.border_color = accent
+			hints.append("%s %s" % [p.key.text, UpgradeSystem.Chain.rune(id)[2] if finish else skill.display_name])
+	if _combo_label.visible:
+		_combo_label.add_theme_color_override("font_color", accent)
+		var cue := "暂无可接招式" if hints.is_empty() else "   ".join(hints)
+		_combo_label.add_theme_font_size_override("font_size", 16 if cue.length() > 25 else 20)
+		_combo_label.text = "%s   %.1fs    %s    %s" % [UpgradeSystem.Chain.rune(chain.last)[0], chain.remaining, "终结" if finish else "接招", cue]
 
 
 func _update_items(stats: CharacterStats) -> void:

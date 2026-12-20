@@ -68,6 +68,7 @@ func _ready() -> void:
 			_session.end_game("击败了全部 Boss！", true)
 		else:
 			_broadcast_toast("击败了%s！（%d/%d）" % [boss_name, _spawner.boss_defeats, SpawnDirector.BOSS_TIMES.size()]))
+	_upgrade_panel.abilities_for = func() -> AbilitySystem: return _player.ability_system
 	_upgrade_panel.roll_choices = func() -> Array[Dictionary]:
 		return UpgradeSystem.roll_choices(_player.ability_system, _player.stats, _rng)
 	_upgrade_panel.chosen.connect(_on_upgrade_chosen)
@@ -416,6 +417,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_client_input(event)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
+			KEY_K:
+				if _pause_menu == null and _invite_panel == null and _game_over_panel == null and _session.is_running:
+					_upgrade_panel.open_tree()
+					get_viewport().set_input_as_handled()
 			KEY_T:
 				_player.auto_cast = not _player.auto_cast
 				Settings.set_value("auto_cast", _player.auto_cast)

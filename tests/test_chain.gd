@@ -97,3 +97,33 @@ func test_combo_effects() -> String:
 	if not target.status.is_frozen() or not target.status.is_shocked() or target.status.burn_remaining <= 0:
 		return "元素连锁状态异常"
 	return ""
+
+
+func test_offered_chains() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47
+	for hero in CharacterCatalog.CHARACTERS.values():
+		var a := AbilitySystem.new()
+		a.skill_pool.assign(hero.skills)
+		for id in hero.starting:
+			a.add_skill(SkillFactory.create(id))
+		for count in 5:
+			var choices := UpgradeSystem.roll_choices(a, CharacterStats.new(500), rng)
+			var found := false
+			for option in choices:
+				if option.type not in ["skill_new", "skill_swap"]:
+					continue
+				var route := UpgradeSystem.route_for(option, a.equipped)
+				if not route.is_empty():
+					if option.type == "skill_swap" and option.id.split("→")[0] in route:
+						return "指引包含换下的技能"
+					if Chain.rune(route[2])[2] not in option.combo_hint:
+						return "升级卡终结名称不一致"
+					found = true
+			if not found:
+				return "没有可直接完成三连的备选"
+			for id in hero.skills:
+				if a.equipped.size() < 6 and id not in a.equipped:
+					a.add_skill(SkillFactory.create(id))
+					break
+	return ""

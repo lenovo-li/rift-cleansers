@@ -4,6 +4,7 @@ class_name UpgradeSystem extends RefCounted
 ## type ∈ skill_new / skill_up / skill_swap / passive / stat_boost / equip_buff / heal
 
 const CHOICE_COUNT: int = 10
+const Chain = preload("res://gameplay/abilities/skill_chain.gd")
 const Builds = preload("res://gameplay/progression/build_paths.gd")
 ## 十张卡的分配：上排固定给技能（3 张旧技能升级 + 2 张新技能/替换），下排给被动 / 属性 / 装备强化。
 ## 某类不够时互相补位；被动等全部抽完后再用剩余技能卡补满。
@@ -94,7 +95,16 @@ static func roll_choices(abilities: AbilitySystem, stats: CharacterStats, rng: R
 	# 技能区（上排）：先保底 3 张升级 + 2 张新技能，一类不够由另一类补到 5 张
 	var skills: Array[Dictionary] = []
 	skills.append_array(_pick_many(up_pool, SKILL_UP_SLOTS, rng))
-	skills.append_array(_pick_many(new_pool, SKILL_NEW_SLOTS, rng))
+	# 优先保证至少一张能直接接在现有两招后的新技能，换招先扣除被替换者。
+	var finishers: Array[Dictionary] = []
+	for choice in new_pool:
+		if not route_for(choice, abilities.equipped).is_empty():
+			finishers.append(choice)
+	if not finishers.is_empty():
+		var pick := finishers[rng.randi_range(0, finishers.size() - 1)]
+		skills.append(pick)
+		new_pool.erase(pick)
+	skills.append_array(_pick_many(new_pool, SKILL_NEW_SLOTS - mini(1, finishers.size()), rng))
 	skills.append_array(_pick_many(up_pool, MAX_SKILL_CARDS - skills.size(), rng))
 	skills.append_array(_pick_many(new_pool, MAX_SKILL_CARDS - skills.size(), rng))
 	# 其他区（下排）：被动 / 属性 / 装备强化，不够再用剩下的技能卡补
@@ -110,8 +120,29 @@ static func roll_choices(abilities: AbilitySystem, stats: CharacterStats, rng: R
 
 	for option in result:
 		option["path_hint"] = Builds.hint(option, abilities.equipped)
+		if option.type in SKILL_TYPES:
+			var id := str(option.id).split("→")[-1]
+			var route := route_for(option, abilities.equipped)
+			if not route.is_empty():
+				option["combo_hint"] = "%s → %s → %s" % [SkillFactory.display_name(route[0]), SkillFactory.display_name(route[1]), Chain.rune(id)[2]]
+			else:
+				option["combo_hint"] = "接%s  ·  留%s" % [Chain.rune(id, true)[0], Chain.rune(id)[0]]
 	_recommend(result, abilities)
 	return result
+
+
+static func route_for(option: Dictionary, equipped: Array) -> Array:
+	var parts := str(option.id).split("→")
+	var id := parts[-1]
+	for a in equipped:
+		if a == id or (parts.size() == 2 and a == parts[0]):
+			continue
+		for b in equipped:
+			if parts.size() == 2 and b == parts[0]:
+				continue
+			if Chain.follows(a, b) and Chain.follows(b, id):
+				return [a, b, id]
+	return []
 
 
 ## 仅打标，不改变抽取权重、顺序或快捷键。优先凑成流派和跨过进化阈值。
@@ -127,6 +158,8 @@ static func _recommend(options: Array[Dictionary], abilities: AbilitySystem) -> 
 		if parts.size() == 2:
 			owned.erase(parts[0])
 		var score := 1
+		if option.type != "skill_up" and not route_for(option, abilities.equipped).is_empty():
+			score += 7
 		if option.type == "skill_up":
 			var skill := abilities.get_skill(id)
 			score += 4 if skill.level + 1 in skill.get_tier_thresholds() else 1
@@ -211,7 +244,8 @@ static func _tier_hint(skill: Skill, next_level: int) -> String:
 	var hints: PackedStringArray = []
 	if next_level in skill.get_tier_thresholds():
 		hints.append("★ 进化到第 %d 段" % (skill.get_tier_thresholds().find(next_level) + 1))
-	hints.append("伤害 +10%")
+	else:
+		hints.append(str(Chain.MOVES[skill.skill_id][2]))
 	hints.append("范围 +5%")
 	if next_level > 8 and next_level % 2 == 0:
 		hints.append("✦ 特效增强")

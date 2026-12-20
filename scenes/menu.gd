@@ -313,7 +313,7 @@ func _update_char_buttons() -> void:
 	for action in ["move_up", "move_left", "move_down", "move_right"]:
 		move += Settings.key_name(Settings.key_of(action))
 	var controls := "移动  左摇杆    闪避  A\n自动施法  Back    菜单  Start" if Settings.using_pad() else \
-			"移动  %s    闪避  %s\n自动施法  T    升级  1–9 / 0" % [move, Settings.dash_label()]
+			"移动  %s    闪避  %s\n自动施法  T    连招图谱  K    升级  1–9 / 0" % [move, Settings.dash_label()]
 	var hero := CharacterCatalog.get_def(NetConfig.character_id)
 	_objective.text = goal
 	_hero_name.text = hero.name

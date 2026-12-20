@@ -28,6 +28,7 @@ var _entrance: Tween
 var _divider: ColorRect
 var _title: Label
 var _desc: Label
+var _combo: Label
 var _hover: bool = false
 var _pressed: bool = false
 var _highlight: bool = false  # 手柄焦点高亮
@@ -92,6 +93,9 @@ func _ready() -> void:
 	_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_combo = _label(box, 16, Color("ffe2a7"))
+	_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo.add_theme_stylebox_override("normal", UiTheme.frame(Color("252438"), Color("715939"), 3))
 
 
 func _label(parent: Node, font_size: int, color: Color) -> Label:
@@ -127,7 +131,13 @@ func set_choice(choice: Dictionary, index: int) -> void:
 	_desc.text = desc
 	if not str(choice.get("path_hint", "")).is_empty():
 		_desc.text += "\n◆ " + str(choice.path_hint)
+	_combo.text = choice.get("combo_hint", "")
+	_combo.visible = not _combo.text.is_empty()
+	_combo.add_theme_font_size_override("font_size", 14 if _combo.text.length() > 15 else 16)
+	_desc.add_theme_font_size_override("font_size", 17 if _combo.visible else 19)
 	tooltip_text = title + "\n" + _desc.text
+	if _combo.visible:
+		tooltip_text += "\n" + _combo.text
 	var ability_id: String = str(choice.get("id", "")).split("→")[-1]
 	_art.texture = UiTheme.skill_icon(ability_id) if type.begins_with("skill_") else null
 	_art.visible = _art.texture != null

@@ -64,12 +64,42 @@ func _run() -> void:
 		if err != OK:
 			quit(1)
 			return
+	panel.close()
+	panel.request()
+	panel.open_tree()
+	var tree: Control = panel._book
 	var key := InputEventKey.new()
+	key.pressed = true
+	for code in [KEY_RIGHT, KEY_DOWN, KEY_RIGHT, KEY_DOWN, KEY_LEFT, KEY_UP]:
+		key.keycode = code
+		panel._unhandled_input(key)
+	for frame in 6:
+		await process_frame
+	var ok: bool = tree.visible and paused and chosen_index == -1 and tree.columns[0].size() == 10
+	ok = ok and UpgradeSystem.Chain.follows(tree.route[0], tree.route[1]) and UpgradeSystem.Chain.follows(tree.route[1], tree.route[2])
+	var saved := root.get_texture().get_image().save_png(out.path_join("tree.png"))
+	print("[Upgrade.Art] tree=", tree.route, " valid=", ok, " save=", saved)
+	key.keycode = KEY_ESCAPE
+	panel._unhandled_input(key)
+	if not ok or saved != OK or tree.visible or not paused:
+		quit(1)
+		return
+	panel.roll_choices = func(): return UpgradeSystem.roll_choices(game._player.ability_system, game._player.stats, game._rng)
+	panel._on_refresh()
+	for frame in 40:
+		await process_frame
+	root.get_texture().get_image().save_png(out.path_join("routes.png"))
 	key.keycode = KEY_0
 	key.pressed = true
 	panel._unhandled_input(key)
 	print("[Upgrade.Art] picked=", chosen_index)
 	var valid := chosen_index == 9 and not panel.visible and not paused
+	panel.open_tree()
+	valid = valid and panel.visible and paused
+	key.keycode = KEY_K
+	panel._unhandled_input(key)
+	valid = valid and not panel.visible and not paused
+	print("[Upgrade.Art] standalone return=", valid)
 	game._music.stop()
 	game.queue_free()
 	await process_frame

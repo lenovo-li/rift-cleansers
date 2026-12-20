@@ -15,6 +15,11 @@ var roll_choices: Callable = Callable()
 var pause_game: bool = true
 var _remote: bool = false
 var _can_refresh: int = 2  # 每次升级允许刷新的剩余次数
+var abilities_for: Callable
+var _book: Control
+var _cards_box: VBoxContainer
+var _book_btn: Button
+var _reading := false
 var _focus: int = 0  # 手柄焦点
 
 
@@ -41,6 +46,7 @@ func _ready() -> void:
 	vbox.add_theme_constant_override("separation", 16)
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vbox)
+	_cards_box = vbox
 
 	# 标题行（标题 + 刷新按钮）
 	var header := PanelContainer.new()
@@ -78,6 +84,11 @@ func _ready() -> void:
 	_refresh_btn.set_meta("no_auto_sound", true)  # 自己处理音效
 	_refresh_btn.pressed.connect(_on_refresh)
 	title_row.add_child(_refresh_btn)
+	_book_btn = Button.new()
+	_book_btn.custom_minimum_size = Vector2(218, 50)
+	_book_btn.add_theme_font_size_override("font_size", 23)
+	_book_btn.pressed.connect(open_tree)
+	title_row.add_child(_book_btn)
 
 	# 卡牌网格容器（两行五列）
 	var cards_grid: VBoxContainer = VBoxContainer.new()
@@ -112,10 +123,41 @@ func _ready() -> void:
 		bottom_row.add_child(card)
 		_cards.append(card)
 
+	_book = preload("res://ui/skill_tree.gd").new()
+	add_child(_book)
+	_book.set_anchors_preset(Control.PRESET_CENTER)
+	_book.size = Vector2(1552, 840)
+	_book.position = (size - _book.size) * 0.5
+	_book.hide()
+	_book.hidden.connect(_tree_closed)
 	visible = false
 
 
+func open_tree() -> void:
+	if not abilities_for.is_valid():
+		return
+	var system: AbilitySystem = abilities_for.call()
+	if system == null or system.pool().size() != 10:
+		return
+	_reading = not visible
+	visible = true
+	_cards_box.hide()
+	if pause_game:
+		get_tree().paused = true
+	_dim.color.a = 0.65 if pause_game else 0.25
+	_book.open(system)
+
+
+func _tree_closed() -> void:
+	_cards_box.show()
+	if _reading:
+		_reading = false
+		close()
+
+
 func request() -> void:
+	if _reading:
+		_book.hide()
 	_queue += 1
 	if not visible:
 		_open()
@@ -137,6 +179,8 @@ func _open() -> void:
 
 
 func show_remote(choices: Array, remaining: int, can_refresh_count: int = 0) -> void:
+	if _reading:
+		_book.hide()
 	_remote = true
 	_queue = remaining
 	_can_refresh = can_refresh_count
@@ -153,6 +197,7 @@ func note_hit() -> void:
 
 
 func _display(choices: Array) -> void:
+	_book.hide()
 	if not visible:
 		_opened_ms = Time.get_ticks_msec()
 		_hits = 0
@@ -187,6 +232,9 @@ func _display(choices: Array) -> void:
 
 
 func close() -> void:
+	_reading = false
+	if _book != null:
+		_book.hide()
 	if visible:
 		SfxManager.play(self, "ui_close")
 	visible = false
@@ -197,6 +245,8 @@ func close() -> void:
 
 func _update_title() -> void:
 	var pad: bool = Settings.using_pad()
+	_book_btn.visible = abilities_for.is_valid()
+	_book_btn.text = "连招图谱   " + ("X" if pad else "K")
 	var keys: String = "十字键移动 + A" if pad else "1-9, 0"
 	var queue_text: String = ("   还有 %d 次" % (_queue - 1)) if _queue > 1 else ""
 	_title.text = "选择一项强化    ·    %s%s" % [keys, queue_text]
@@ -218,7 +268,7 @@ func _on_refresh() -> void:
 
 
 func _pick(index: int) -> void:
-	if not visible or index >= _choices.size():
+	if _book.visible or not visible or index >= _choices.size():
 		return
 
 	var c: Dictionary = _choices[index]
@@ -249,6 +299,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
 
+	if _book.visible:
+		_book.navigate(event)
+		get_viewport().set_input_as_handled()
+		return
+	if (event is InputEventKey and event.keycode == KEY_K) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X):
+		open_tree()
+		get_viewport().set_input_as_handled()
+		return
 	# 手柄：十字键/摇杆移动焦点（上下左右），A 确认，Y 刷新
 	var jb: InputEventJoypadButton = event as InputEventJoypadButton
 	if jb != null:

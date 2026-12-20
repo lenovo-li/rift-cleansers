@@ -44,4 +44,11 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	err |= root.get_texture().get_image().save_png(out.path_join("actions.png"))
+	for view in bg.get_children():
+		view._root.rotation.y = 2.74
+		for i in 36:
+			view._rig.update(1.0 / 60.0, i * 0.24, 1.0, 0, 0)
+	await process_frame
+	await process_frame
+	err |= root.get_texture().get_image().save_png(out.path_join("mantles.png"))
 	quit(0 if err == OK and idx == 4 else 1)

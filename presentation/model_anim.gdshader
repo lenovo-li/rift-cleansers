@@ -54,12 +54,20 @@ void vertex() {
 
 	if (id > 0.5 && id < 2.5) {           // 腿：前后交替
 		float side = id < 1.5 ? 1.0 : -1.0;
-		r = rot_x(sin(ph) * 0.6 * move * side);
+		float stride = sin(ph) * side;
+		// A planted foot stays low while the trailing foot folds on the return stroke.
+		float recovery = max(cos(ph) * side, 0.0) * move;
+		float shin = smoothstep(0.36, 0.86, 1.0 - p.y / max(pivot.y, 0.08));
+		off.y += shin * recovery * recovery * pivot.y * 0.19;
+		off.z += shin * recovery * pivot.y * 0.14;
+		r = rot_x(stride * 0.55 * move);
 	} else if (id > 2.5 && id < 4.5) {    // 手臂：与腿反向摆 + 攻击动作 + 待机轻晃
 		float side = id < 3.5 ? 1.0 : -1.0;
 		float a = -sin(ph) * 0.45 * move * side + sin(TIME * 1.7 + seed + side) * 0.06 * idle;
 		a += arm_attack(atk, kind) * (kind > 0.5 && kind < 1.5 && side > 0.0 ? 0.5 : 1.0);
-		r = rot_x(a) * rot_z(side * hurt * 0.5);
+		float swipe = kind < 0.5 ? sin(atk * 3.14159) : 0.0;
+		float spread = kind > 0.5 && kind < 1.5 ? sin(atk * 3.14159) * 0.48 : 0.0;
+		r = rot_y(side * swipe * 0.4) * rot_x(a) * rot_z(side * (hurt * 0.5 + spread));
 	} else if (id > 4.5 && id < 5.5) {    // 头：走路点头、待机左右看、受击后仰
 		r = rot_y(sin(TIME * 0.6 + seed) * 0.25 * idle) * rot_x(cos(ph * 2.0) * 0.06 * move + hurt * 0.35 - atk * 0.15);
 	} else if (id > 5.5 && id < 6.5) {    // 尾巴：摆动
@@ -88,15 +96,23 @@ void vertex() {
 		r = rot_y(TIME * 1.4 + seed);
 		off.y += sin(TIME * 2.2 + seed) * 0.04;
 	}
-	p = pivot + r * (p - pivot) + off;
-	n = r * n;
+	// Blend the parent and limb transforms at shoulder and hip seams.
+	float weight = 1.0;
+	if (id > 0.5 && id < 4.5) {
+		weight = smoothstep(0.015, 0.135, length(p - pivot));
+	}
+	p += weight * (r * (p - pivot) - (p - pivot)) + off;
+	n = mix(n, r * n, weight);
 
 	// 整体：走路起伏、待机呼吸、攻击前倾、受击后仰、冲刺蓄力下蹲抖动
 	float lean = hurt * 0.25 - (kind < 2.5 ? sin(atk * 3.14159) * 0.2 : 0.0);
 	float squash = 1.0 - hurt * 0.08 - (kind > 1.5 && kind < 2.5 ? sin(atk * 3.14159) * 0.18 : 0.0);
 	p.y *= squash + sin(TIME * 2.0 + seed) * 0.015 * idle;
 	if (kind > 1.5 && kind < 2.5 && atk > 0.0) p.x += sin(TIME * 70.0) * 0.025 * atk;
-	mat3 body = rot_x(lean) * rot_z(sin(ph) * 0.05 * move);
+	float windup = smoothstep(0.0, 0.32, atk) - smoothstep(0.32, 0.57, atk);
+	float cut = smoothstep(0.32, 0.57, atk) - smoothstep(0.57, 1.0, atk);
+	float twist = kind < 0.5 ? (windup - cut) * 0.29 * smoothstep(0.24, 1.05, p.y) : 0.0;
+	mat3 body = rot_y(twist) * rot_x(lean) * rot_z(sin(ph) * 0.05 * move);
 	p = body * p;
 	n = body * n;
 	p.y += abs(sin(ph)) * 0.05 * move;

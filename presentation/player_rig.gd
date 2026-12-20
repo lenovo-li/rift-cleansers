@@ -1,5 +1,5 @@
 class_name PlayerRig extends RefCounted
-## 刚性骨骼绑定。只同步动作事件，远端用本地位移解算步态。
+## 连续权重蒙皮。只同步动作事件，远端用本地位移解算步态。
 ## +X 为盾手，-Z 为前方。骨骼顺序保证父级先于子级。
 const PARENT := {
 	"body": "hips", "robe": "hips", "mantle": "body", "head": "body",
@@ -13,7 +13,8 @@ const ACTIONS: Dictionary = {
 	"swing": 0.32, "swing_l": 0.32, "bash": 0.35, "cast": 0.35, "raise": 0.5, "spin": 1.0, "slam": 0.55, "roar": 0.5,
 }
 
-var parts: Dictionary = {}  # 分组名 -> MeshInstance3D
+var parts: Dictionary = {}  # 源部件名 -> 骨骼索引
+var skin_mesh: MeshInstance3D
 var has_legs: bool = false
 var skeleton: Skeleton3D
 var _bone := {}
@@ -27,7 +28,7 @@ var _blend := 0.0
 var _previous := {}
 
 
-## 在 root（玩家的 "Mesh" 节点）下按拆件建出各部分。rig 为 ModelLibrary.rig() 的结果。
+## 关节局部坐标转换到共同绑定姿势，每个角色仅需一个蒙皮网格。
 ## materials(mesh) 返回该网格每个表面的材质数组。
 func build(root: MeshInstance3D, rig: Dictionary, materials: Callable) -> void:
 	skeleton = Skeleton3D.new()
@@ -45,18 +46,23 @@ func build(root: MeshInstance3D, rig: Dictionary, materials: Callable) -> void:
 		origins[key] = rig[key][1]
 		skeleton.set_bone_parent(index, _bone[parent])
 		skeleton.set_bone_rest(index, Transform3D(Basis.IDENTITY, origins[key] - origins[parent]))
-		var socket := BoneAttachment3D.new()
-		socket.name = key
-		skeleton.add_child(socket)
-		socket.bone_idx = index
-		var mi := MeshInstance3D.new()
-		mi.mesh = rig[key][0]
-		var mats: Array = materials.call(mi.mesh)
-		for i in mats.size():
-			mi.set_surface_override_material(i, mats[i])
-		socket.add_child(mi)
-		parts[key] = mi
+		parts[key] = index
+	if _bone.has("mantle"):
+		var hem := skeleton.add_bone("hem")
+		_bone.hem = hem
+		skeleton.set_bone_parent(hem, _bone.mantle)
+		skeleton.set_bone_rest(hem, Transform3D(Basis.IDENTITY, Vector3(0, -0.60, 0.22)))
 	skeleton.reset_bone_poses()
+	skin_mesh = MeshInstance3D.new()
+	skin_mesh.name = "HeroSkin"
+	skin_mesh.mesh = ModelLibrary.hero_skin(rig, _bone)
+	skin_mesh.skin = skeleton.create_skin_from_rest_transforms()
+	skin_mesh.skeleton = NodePath("..")
+	skin_mesh.extra_cull_margin = 1.2
+	var mats: Array = materials.call(skin_mesh.mesh)
+	for i in mats.size():
+		skin_mesh.set_surface_override_material(i, mats[i])
+	skeleton.add_child(skin_mesh)
 	has_legs = parts.has("leg_l") and parts.has("leg_r")
 	print_verbose("[Survive.Rig] build hero=%s bones=%d" % [archetype, skeleton.get_bone_count()])
 
@@ -133,7 +139,10 @@ func update(delta: float, phase: float, run: float, punch: float, down: float, d
 	var rate := _sway_speed + 12.0 * offset
 	_sway = goal + (offset + rate * step) * exp(-12.0 * step)
 	_sway_speed = (_sway_speed - 12.0 * rate * step) * exp(-12.0 * step)
-	_pose("mantle", Vector3(_sway, -body.y * 0.5, -0.065 * swing))
+	_pose("mantle", Vector3(_sway * 0.72, -body.y * 0.5, -0.065 * swing))
+	# Delayed follow-through on the free hem during braking and direction changes.
+	var ripple := sin(phase - 1.4) * (0.045 + drive * 0.115)
+	_pose("hem", Vector3(_sway * 0.34 - _sway_speed * 0.05 + ripple, 0.09 * swing, ripple * 0.42))
 	_pose("robe", Vector3(-drive * 0.13, 0.05 * swing, 0.035 * swing))
 	for side in ["l", "r"]:
 		var sign_x := 1.0 if side == "l" else -1.0

@@ -118,7 +118,22 @@ static func _world_origin(n: Node3D) -> Vector3:
 	return t.origin
 
 
+static var _skins := {}
+
+
+static func hero_skin(rig_data: Dictionary, ids: Dictionary) -> ArrayMesh:
+	# Cache geometry independently of the per-player team material and pose.
+	var key: Mesh = rig_data.body[0]
+	if not _skins.has(key):
+		var baked := preload("res://presentation/hero_skin.gd").bake(rig_data, ids)
+		_skins[key] = baked
+		print_verbose("[Survive.Skin] bake parts=%d surfaces=%d" % [rig_data.size(), baked.get_surface_count()])
+	return _skins[key]
+
+
 static func clear() -> void:
+	print_verbose("[Survive.Skin] release cached=%d" % _skins.size())
+	_skins.clear()
 	_meshes.clear()
 	_materials.clear()
 	_anim_materials.clear()

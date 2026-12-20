@@ -27,7 +27,7 @@ func test_skeletal_hierarchy_and_interruptions() -> String:
 		rig.archetype = id
 		rig.build(owner, ModelLibrary.rig(CharacterCatalog.get_def(id).model), func(_mesh): return [])
 		var sk := rig.skeleton
-		var valid := sk.get_bone_count() == (16 if id in ["iron_guard", "shadow_walker"] else 11)
+		var valid := sk.get_bone_count() == (17 if id in ["iron_guard", "shadow_walker"] else 12)
 		for joint in rig.parts:
 			var index := sk.find_bone(joint)
 			valid = valid and sk.get_bone_name(sk.get_bone_parent(index)) == PlayerRig.PARENT[joint]
@@ -54,4 +54,28 @@ func test_charge_lane_and_phase_markers() -> String:
 		return "冲锋预警没有覆盖首尾半圆"
 	if Boss.phase_for_ratio(0.6) != 2 or Boss.phase_for_ratio(0.3) != 3:
 		return "血条刻度和阶段切换阈值不同步"
+	return ""
+
+func test_skin_bindings_and_weights() -> String:
+	for id in CharacterCatalog.ids():
+		var owner := MeshInstance3D.new()
+		var rig := PlayerRig.new()
+		rig.build(owner, ModelLibrary.rig(CharacterCatalog.get_def(id).model), func(_m): return [])
+		var mesh := rig.skin_mesh.mesh
+		var sk := rig.skeleton
+		var valid := rig.skin_mesh.skin.get_bind_count() == sk.get_bone_count()
+		valid = valid and mesh.get_surface_count() <= 2 and sk.find_bone("hem") >= 0
+		var blended := 0
+		for surface in mesh.get_surface_count():
+			var data := mesh.surface_get_arrays(surface)
+			var weights: PackedFloat32Array = data[Mesh.ARRAY_WEIGHTS]
+			var bones: PackedInt32Array = data[Mesh.ARRAY_BONES]
+			for i in range(0, weights.size(), 4):
+				valid = valid and absf(weights[i] + weights[i+1] - 1.0) < 0.0001
+				valid = valid and maxi(bones[i], bones[i+1]) < sk.get_bone_count()
+				if weights[i+1] > 0.01 and weights[i] > 0.01 and bones[i] != bones[i+1]:
+					blended += 1
+		owner.free()
+		if not valid or blended < 100:
+			return "invalid weights or missing flexible seams: " + id
 	return ""

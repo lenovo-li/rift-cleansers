@@ -891,7 +891,7 @@ func _apply_model() -> void:
 	var model_id: String = CharacterCatalog.get_def(character_id).model
 	var parts: Dictionary = ModelLibrary.rig(model_id)
 	if not parts.is_empty():
-		# 拆件模型：根节点不显示网格，四肢各自是子节点（PlayerRig 驱动）
+		# 蒙皮网格由 PlayerRig 驱动，根节点只负责朝向和位移
 		_mesh.mesh = null
 		_rig = PlayerRig.new()
 		_rig.archetype = character_id

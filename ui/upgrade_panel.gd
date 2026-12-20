@@ -1,5 +1,5 @@
 extends Control
-## 升级面板 v3：卡牌式五选一，带刷新按钮
+## 升级面板 v3：两行各五张，带刷新按钮
 ## 保持与原版相同的接口，可无缝替换
 
 signal chosen(choice: Dictionary, index: int)
@@ -20,13 +20,13 @@ var _focus: int = 0  # 手柄焦点
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# 半透明遮罩
 	_dim = ColorRect.new()
 	_dim.color = Color(0, 0, 0, 0.65)
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
 
@@ -37,31 +37,44 @@ func _ready() -> void:
 	vbox.anchor_bottom = 0.5
 	vbox.offset_left = -780
 	vbox.offset_right = 780
-	vbox.offset_top = -400
+	vbox.offset_top = -410
 	vbox.add_theme_constant_override("separation", 16)
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vbox)
 
 	# 标题行（标题 + 刷新按钮）
+	var header := PanelContainer.new()
+	header.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	header.custom_minimum_size = Vector2(1460, 78)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := UiTheme.frame(Color("091321fa"), Color("79633f"))
+	frame.content_margin_top = 9
+	frame.content_margin_bottom = 9
+	header.add_theme_stylebox_override("panel", frame)
+	vbox.add_child(header)
 	var title_row: HBoxContainer = HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 44)
 	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(title_row)
+	header.add_child(title_row)
 
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 42)
+	_title.add_theme_font_size_override("font_size", 35)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
 	_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_title.add_theme_constant_override("outline_size", 7)
+	_title.add_theme_constant_override("outline_size", 3)
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_row.add_child(_title)
 
 	# 刷新按钮
 	_refresh_btn = Button.new()
-	_refresh_btn.text = "🔄 刷新"
-	_refresh_btn.custom_minimum_size = Vector2(120, 48)
+	_refresh_btn.text = "刷新"
+	_refresh_btn.custom_minimum_size = Vector2(218, 50)
 	_refresh_btn.add_theme_font_size_override("font_size", 24)
+	_refresh_btn.add_theme_stylebox_override("normal", UiTheme.frame(Color("22334a"), Color("d2ab68")))
+	_refresh_btn.add_theme_stylebox_override("hover", UiTheme.frame(Color("3a4c63"), Color("ffe5a0")))
+	_refresh_btn.add_theme_color_override("font_color", Color("ffe1a7"))
 	_refresh_btn.set_meta("no_auto_sound", true)  # 自己处理音效
 	_refresh_btn.pressed.connect(_on_refresh)
 	title_row.add_child(_refresh_btn)
@@ -83,7 +96,6 @@ func _ready() -> void:
 	for i in 5:
 		var card: Control = load("res://ui/upgrade_card.gd").new()
 		card.clicked.connect(_pick.bind(i))
-		card.pivot_offset = Vector2(140, 180)
 		top_row.add_child(card)
 		_cards.append(card)
 
@@ -97,7 +109,6 @@ func _ready() -> void:
 	for i in 5:
 		var card: Control = load("res://ui/upgrade_card.gd").new()
 		card.clicked.connect(_pick.bind(i + 5))
-		card.pivot_offset = Vector2(140, 180)
 		bottom_row.add_child(card)
 		_cards.append(card)
 
@@ -170,14 +181,7 @@ func _display(choices: Array) -> void:
 	# 卡牌入场动画
 	for i in mini(_choices.size(), _cards.size()):
 		var card: Control = _cards[i] as Control
-		card.modulate.a = 0.0
-		card.scale = Vector2(0.7, 0.7)
-		var tw: Tween = card.create_tween()
-		tw.set_ease(Tween.EASE_OUT)
-		tw.set_trans(Tween.TRANS_BACK)
-		tw.tween_property(card, "modulate:a", 1.0, 0.3).set_delay(i * 0.06)
-		tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.35).set_delay(i * 0.06)
-
+		card.reveal(0.027 * (i % 5) + (0.05 if i >= 5 else 0.0))
 	if pause_game:
 		get_tree().paused = true
 
@@ -195,9 +199,8 @@ func _update_title() -> void:
 	var pad: bool = Settings.using_pad()
 	var keys: String = "十字键移动 + A" if pad else "1-9, 0"
 	var queue_text: String = ("   还有 %d 次" % (_queue - 1)) if _queue > 1 else ""
-	var refresh_text: String = (" (还可刷新 %d 次)" % _can_refresh) if _can_refresh > 0 else ""
-	_title.text = "✦ 升级！选择一项 (%s) ✦%s%s" % [keys, queue_text, refresh_text]
-	_refresh_btn.text = "刷新 (%s)" % ("Y" if pad else "R")
+	_title.text = "选择一项强化    ·    %s%s" % [keys, queue_text]
+	_refresh_btn.text = "刷新  %s   × %d" % ["Y" if pad else "R", _can_refresh]
 	_refresh_btn.disabled = (_can_refresh <= 0)
 
 

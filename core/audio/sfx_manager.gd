@@ -326,4 +326,3 @@ static func reset_voices() -> void:
 	_pool_host = null
 	_pool_2d.clear()
 	_pool_3d.clear()
-	_last_played_ms.clear()

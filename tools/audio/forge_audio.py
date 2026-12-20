@@ -89,6 +89,7 @@ class Mix:
 # Closely spaced cues share a pitch center. Each voice has its own attack,
 # body and decay. Third parameter controls register, not playback speed.
 VOICES = {
+    'contact': {'strike_iron': 0, 'strike_bone': 0, 'strike_arcane': 0, 'strike_hide': 0},
     'wood': {'ui_hover': 590, 'ui_click': 355, 'ui_open': 440, 'ui_close': 294},
     'impact': {'enemy_hit': 122, 'enemy_death': 87, 'player_hurt': 103, 'crit_hit': 154,
                'shield_block': 218, 'sk_iron_wall': 174, 'shield_up': 261, 'auto_pulse': 125},
@@ -110,7 +111,54 @@ SHORT = {'level_up', 'wave_complete', 'wave_start', 'boss_roar'}
 SINGLE = {'boss_arrival', 'boss_clear', 'boss_phase'}
 
 
+def weapon(key, index):
+    """Dry weapon transients and independent, short contact resonances."""
+    name = f'{key}_{index:03d}'
+    m = Mix(name, .58)
+    f = m.rng.uniform(.956, 1.044)
+    if key == 'auto_pulse':
+        m.grit(0, .134, 125, 1350, .26, -.19, True)
+        m.note(.036, 78*f, .31, .6, bend=2.4)
+        for i, hz_ in enumerate((323, 514, 859, 1302)):
+            m.note(.045, hz_*f, .34, .23/(i+1), .12, partials=(1.,))
+    elif key == 'auto_slash':
+        for at, pan in [(0, -.45), (.057, .42)]:
+            m.grit(at, .112, 940, 6100, .16, pan, True)
+            m.note(at+.035, 535*f, .113, .15, pan, bend=1.9, partials=(1., .1))
+        m.grit(.056, .124, 165, 821, .22)
+    elif key == 'auto_crystal':
+        m.grit(0, .15, 2100, 6800, .1, -.12, True)
+        for i, ratio in enumerate((1, 1.498, 2.19)):
+            m.note(i*.023, 625*f*ratio, .35, .28/(i+1), .24*i-.2, bend=-.82)
+    elif key == 'auto_holy':
+        for i, ratio in enumerate((1, 1.25, 1.5)):
+            m.bell(.022*i, 392*ratio, .24, .46, (i-1)*.29)
+        m.grit(.012, .22, 600, 2040, .05, 0, True)
+    elif key == 'strike_iron':
+        m.grit(0, .072, 1150, 7150, .34)
+        for i, hz_ in enumerate((249, 713, 1237, 2533, 3880)):
+            m.note(.003, hz_*f, .43/(1+i*.31), .42/(1+i*.25), partials=(1.,))
+    elif key == 'strike_bone':
+        for i in range(4):
+            at = .019*i + m.rng.uniform(0, .009)
+            m.grit(at, .07, 750, 3200, .25/(i+1))
+            m.note(at, f*(271+138*i), .1, .31, bend=.4)
+    elif key == 'strike_arcane':
+        for i in range(6):
+            m.bell(i*.013, 840*m.rng.choice([1, 1.5, 2, 2.5])*f, .21, .28, m.rng.uniform(-.35,.35))
+        m.grit(0, .16, 380, 2800, .16)
+    elif key == 'strike_hide':
+        m.grit(0, .107, 175, 1060, .34)
+        m.grit(.014, .068, 1060, 3810, .135)
+        m.note(.004, 88*f, .21, .62, bend=1.93)
+    else:
+        raise ValueError(key)
+    m.finish(BANK / (name + '.ogg'), .55, .34, .11)
+
+
 def effect(family, key, pitch, index):
+    if key.startswith(('auto_', 'strike_')):
+        return weapon(key, index)
     name = f'{key}_{index:03d}'
     small = key.startswith('auto_') or 'pickup' in key or key in ('enemy_hit', 'enemy_death')
     length = .45 if small else 1.35

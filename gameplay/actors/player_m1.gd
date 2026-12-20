@@ -499,16 +499,19 @@ func auto_attack() -> int:
 		"slash": victims = _slash_victims()
 		_: victims = _bolt_victims()
 	var dealt_total: float = 0.0
-	var contact: Vector3 = victims[0].global_position if not victims.is_empty() else global_position
+	var contact := global_position
+	var surface := "strike_hide"
 	var critical := false
 	for enemy: Variant in victims:
 		var crit: float = 2.6 if stats.has_equipment("backstab_dagger") else 2.0
 		var rolled := crit_chance > 0.0 and _rng.randf() < crit_chance
 		var dealt: float = damage * (crit if rolled else 1.0)
-		if rolled and not critical:
+		if enemy == victims[0] or (rolled and not critical):
 			contact = enemy.global_position
-			critical = true
-		SkillContext.deal(enemy, dealt, rolled)
+			critical = rolled
+			if enemy is Enemy and enemy.def != null:
+				surface = SfxManager.contact_bank(enemy.def.enemy_id, enemy.has_mod("armored"))
+		SkillContext.deal(enemy, dealt, rolled, true)
 		dealt_total += dealt
 		if burn and enemy.is_alive and "status" in enemy:
 			enemy.status.apply_burn(FLAME_CORE_BURN_DPS * stats.damage_multiplier(), 3.0)
@@ -524,6 +527,10 @@ func auto_attack() -> int:
 					_bolt_fx if attack_kind == "bolt" else "")
 		SkillVfx.source_slot = previous
 		SfxManager.play_attack(_fx_parent, attack_kind, _bolt_fx)
+		var delay := 0.045
+		if attack_kind == "bolt":
+			delay = global_position.distance_to(contact) / float(SkillVfx.MISSILE_SPEED.get(_bolt_fx, 55.0))
+		SfxManager.impact(_fx_parent, surface, contact, delay, critical)
 	return hits
 
 

@@ -124,8 +124,13 @@ func hit(target: Variant, base_damage: float, heavy: bool = false, guaranteed_mu
 
 
 ## 附着技能元素与装备附加元素，记录触发的反应。
-static func deal(target: Variant, amount: float, critical: bool) -> void:
-	if critical and target.has_method("take_critical"):
+static func deal(target: Variant, amount: float, critical: bool, separate_audio := false) -> void:
+	if separate_audio and target is Enemy:
+		if critical:
+			target.take_critical(amount, true)
+		else:
+			target.take_damage(amount, true)
+	elif critical and target.has_method("take_critical"):
 		target.take_critical(amount)
 	else:
 		target.take_damage(amount)

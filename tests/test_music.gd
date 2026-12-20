@@ -64,3 +64,13 @@ func test_beat_offset_and_boss_cues() -> String:
 		if clips.is_empty() or clips[0].get_length() < 1.0:
 			return "缺少首领提示音 " + id
 	return ""
+
+
+func test_weapon_banks() -> String:
+	for key in ["auto_slash", "auto_pulse", "auto_bolt_holy", "auto_bolt_crystal",
+			"strike_iron", "strike_bone", "strike_arcane", "strike_hide"]:
+		if SfxManager._load(key).size() != 5:
+			return "缺少武器音色 " + key
+	if SfxManager.contact_bank("skeleton", false) != "strike_bone" or SfxManager.contact_bank("skeleton", true) != "strike_iron":
+		return "目标材质识别错误"
+	return ""

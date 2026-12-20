@@ -13,6 +13,11 @@ const AUDIO_DIR: String = "res://assets/sfx/generated/"
 
 ## 类别 -> [文件前缀, 最小间隔毫秒, 音量 dB, 音高范围]
 const CATEGORIES: Dictionary = {
+	"strike_iron": ["strike_iron", 75, -4.0, Vector2(0.97, 1.03)],
+	"strike_bone": ["strike_bone", 75, -4.0, Vector2(0.97, 1.03)],
+	"strike_arcane": ["strike_arcane", 75, -5.0, Vector2(0.98, 1.02)],
+	"strike_hide": ["strike_hide", 75, -4.0, Vector2(0.96, 1.04)],
+
 	# 敌人音效
 	"hit": ["enemy_hit", 50, -5.0, Vector2(0.95, 1.05)],
 	"death": ["enemy_death", 40, -8.0, Vector2(0.92, 1.08)],
@@ -123,6 +128,32 @@ static func play_attack(parent: Node, kind: String, bolt_fx: String) -> AudioStr
 	return play(parent, "auto_bolt_holy" if bolt_fx == "holy" else "auto_bolt_crystal")
 
 
+static func contact_bank(enemy_id: String, armored: bool) -> String:
+	if armored or enemy_id in ["ember_guard", "corrupted_knight", "ember_tyrant", "sand_colossus"]:
+		return "strike_iron"
+	if enemy_id in ["skeleton", "sand_scarab", "rotwood_treant"]:
+		return "strike_bone"
+	if enemy_id in ["frost_wraith", "frost_lich", "necromancer", "void_reaper"]:
+		return "strike_arcane"
+	return "strike_hide"
+
+
+## Bind a position, never a victim. The host records sound at arrival even on a headless server.
+static func impact(parent: Node, category: String, position: Vector3, delay: float, critical: bool) -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	if delay > 0.0:
+		parent.create_tween().tween_callback(_land.bind(parent, category, position, critical)).set_delay(delay)
+	else:
+		_land(parent, category, position, critical)
+
+
+static func _land(parent: Node, category: String, position: Vector3, critical: bool) -> void:
+	play_at(parent, category, position)
+	if critical:
+		play_at(parent, "crit_hit", position)
+
+
 static func play(parent: Node, category: String) -> AudioStreamPlayer:
 	if parent == null or not parent.is_inside_tree() or not CATEGORIES.has(category):
 		return null
@@ -165,7 +196,7 @@ static func play(parent: Node, category: String) -> AudioStreamPlayer:
 
 
 ## 播放定位音效（3D空间化）。适用于需要方位感的大音效：Boss 咆哮、爆炸、陨石。
-## position 为世界坐标。联机时只在主机转发类别，客户端播放为 2D（不定位）。
+## position 为世界坐标。联机时同时转发类别与位置，客户端在当地回放。
 static func play_at(parent: Node, category: String, position: Vector3) -> AudioStreamPlayer3D:
 	if parent == null or not parent.is_inside_tree() or not CATEGORIES.has(category):
 		return null
@@ -202,7 +233,10 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 	# 远端首领保留方位，场地边缘也能听到阶段提示。复用池时需恢复普通音效的衰减。
 	var boss := category.begins_with("boss_")
 	player.max_distance = 0.0 if boss else 50.0
-	player.unit_size = 26.0 if boss else 12.0
+	var contact := category.begins_with("strike_") or category == "crit_hit"
+	player.unit_size = 26.0 if boss or contact else 12.0
+	if contact:
+		player.max_distance = 84.0
 	player.global_position = position
 	player.stream = streams.pick_random()
 	player.volume_db = float(cfg[2])
@@ -275,6 +309,8 @@ static func _load(category: String) -> Array:
 
 ## 场景重载时播放器随场景释放，计数归零。
 static func reset_voices() -> void:
+	print_verbose("[Audio.SFX] release voices=%d" % _voices)
+	_last_played_ms.clear()
 	_voices = 0
 	_pool_host = null
 	_pool_2d.clear()

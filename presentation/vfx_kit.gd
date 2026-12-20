@@ -6,6 +6,8 @@ class_name VfxKit extends RefCounted
 const KIT: String = "vfx_kit"
 const TEX_DIR: String = "res://assets/textures/vfx/"
 const SHADERS: Dictionary = {
+	"trace": preload("res://presentation/shaders/skill_trace.gdshader"),
+	"zone": preload("res://presentation/shaders/zone.gdshader"),
 	"slash": preload("res://presentation/shaders/vfx_slash.gdshader"),
 	"fresnel": preload("res://presentation/shaders/vfx_fresnel.gdshader"),
 	"beam": preload("res://presentation/shaders/vfx_beam.gdshader"),
@@ -38,7 +40,7 @@ static func material(shader: String, mask: String = "") -> ShaderMaterial:
 	if not _materials.has(key):
 		var mat: ShaderMaterial = ShaderMaterial.new()
 		mat.shader = SHADERS[shader]
-		if shader in ["slash", "fresnel", "beam"]:
+		if shader in ["slash", "fresnel", "beam", "trace", "zone"]:
 			mat.set_shader_parameter("noise_tex", noise())
 		if not mask.is_empty():
 			mat.set_shader_parameter("mask_tex", load(TEX_DIR + mask + ".png"))

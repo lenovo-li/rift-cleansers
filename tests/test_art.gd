@@ -79,3 +79,11 @@ func test_skin_bindings_and_weights() -> String:
 		if not valid or blended < 100:
 			return "invalid weights or missing flexible seams: " + id
 	return ""
+
+
+func test_skill_trace_catalog() -> String:
+	for id in preload("res://gameplay/abilities/skill_catalog.gd").DATA:
+		var spec: Array = SkillVfx.TRACES.get(id, [])
+		if spec.size() != 4 or spec[1] <= 0 or spec[3] <= 0 or not String(spec[2]).is_valid_html_color():
+			return "invalid skill trace " + id
+	return ""

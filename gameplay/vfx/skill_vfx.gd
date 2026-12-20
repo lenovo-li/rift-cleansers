@@ -281,25 +281,10 @@ static func ground_zone(parent: Node, a: Vector3, b: Vector3, half_width: float,
 	parent.add_child(root)
 	var mid: Vector3 = (a + b) * 0.5
 	root.global_transform = Transform3D(VfxKit.facing_basis(dir) if line else Basis.IDENTITY, Vector3(mid.x, 0.0, mid.z))
-	# 底色：淡淡的加色圆盘 / 长条
-	var base: MeshInstance3D = MeshInstance3D.new()
-	if line:
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(half_width * 2.0, 0.04, length + half_width * 2.0)
-		base.mesh = box
-	else:
-		var cyl: CylinderMesh = CylinderMesh.new()
-		cyl.top_radius = half_width
-		cyl.bottom_radius = half_width
-		cyl.height = 0.04
-		cyl.radial_segments = 40
-		base.mesh = cyl
-	var opacity := scaled_color(color).a * 0.34
-	var base_mat: StandardMaterial3D = _add_material(Color(color, color.a * 0.34))
-	base.material_override = base_mat
-	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(base)
-	base.position = Vector3(0, 0.04, 0)
+	var base := VfxKit.spawn(root, VfxKit.decal_mesh(), "zone", color)
+	base.position = Vector3(0, 0.054, 0)
+	base.scale = Vector3(half_width, 1, half_width + length * 0.5)
+	base.set_instance_shader_parameter("extension", length * 0.5 / maxf(half_width, 0.01))
 	var tint: Color = Color(color, 1.0)
 	var decor: Array[Node3D] = []
 	if not line:
@@ -348,7 +333,7 @@ static func ground_zone(parent: Node, a: Vector3, b: Vector3, half_width: float,
 	var fx_timer: Array[float] = [0.0]
 	var step: Callable = func(t: float, dt: float) -> bool:
 		var f: float = clampf((duration - t) / minf(0.6, duration * 0.5), 0.0, 1.0)
-		base_mat.albedo_color.a = opacity * f
+		base.set_instance_shader_parameter("fade", f)
 		for c: Node in root.get_children():
 			if c is GeometryInstance3D and c != base:
 				(c as GeometryInstance3D).set_instance_shader_parameter("fade", f)
@@ -645,7 +630,66 @@ static func flash_contact(parent: Node, pos: Vector3, direction: Vector3, streng
 	tw.tween_callback(mi.hide)
 
 
+# Pattern family, number of facets, hue, radius. One shared, pooled draw per cast.
+const TRACES := {
+	"shield_bash": [0, 5, "77d7ff", 2.3], "whirlwind": [4, 3, "ffaf53", 3.4],
+	"taunt": [0, 9, "ff8856", 3.1], "charge": [0, 4, "ffe6a1", 2.8],
+	"ground_slam": [6, 8, "ffab51", 4.6], "reflect_aura": [0, 6, "69dfff", 2.2],
+	"earthquake": [6, 13, "ed8833", 5.3], "iron_wall": [0, 8, "afdeff", 2.6],
+	"war_cry": [0, 12, "ff6756", 3.6], "flame_cleave": [1, 4, "ff632b", 3.6],
+	"fireball": [1, 7, "ff6c1e", 3.0], "ice_lance": [2, 4, "72ceff", 2.2],
+	"frost_nova": [2, 6, "72ecff", 5.6], "chain_lightning": [3, 5, "948cff", 2.6],
+	"meteor": [6, 10, "ff5c26", 5.3], "storm_field": [3, 7, "577fff", 3.8],
+	"thunderstorm": [3, 11, "c2a7ff", 4.7], "frost_barrier": [2, 8, "abf8ff", 3.3],
+	"arcane_barrage": [5, 3, "bc86ff", 2.5], "lava_blast": [1, 9, "f84419", 4.4],
+	"shadow_step": [4, 2, "bd6cff", 2.9], "fan_of_knives": [4, 9, "e2c5ff", 3.8],
+	"death_mark": [5, 4, "ff3780", 1.9], "blade_flurry": [4, 6, "df7cff", 3.0],
+	"smoke_bomb": [1, 4, "9e78ff", 3.1], "execute": [4, 2, "ff2658", 3.5],
+	"eviscerate": [4, 3, "ff4e75", 2.7], "shadow_clone": [4, 4, "a673fd", 3.2],
+	"backstab": [4, 1, "fb4eb5", 2.7], "poison_blade": [4, 5, "8eff59", 2.5],
+	"holy_nova": [5, 8, "ffcd68", 4.5], "smite": [5, 4, "fff0b4", 3.0],
+	"sanctuary": [5, 12, "83ffbf", 4.8], "divine_shield": [0, 6, "fff2ae", 2.5],
+	"blessing": [5, 5, "ffd55c", 2.7], "divine_intervention": [5, 10, "ffc46a", 4.2],
+	"guardian_angel": [5, 6, "ffefa4", 3.6], "purify": [5, 7, "52fce1", 3.4],
+	"resurrection": [5, 9, "ffeea4", 4.8], "holy_wrath": [3, 8, "ffdb77", 3.3],
+}
+static var _traces := MeshPool.new(18)
+
+
+static func trace_cast(parent: Node, id: String, point: Vector3, tier: int, delay: float) -> void:
+	if not TRACES.has(id):
+		return
+	record(["trace_cast", id, point, tier, delay])
+	if not VfxKit.enabled() or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var spec: Array = TRACES[id]
+	var tint := scaled_color(Color(spec[2], 0.74))
+	if tint.a <= 0.0:
+		return
+	if delay > 0.0:
+		parent.create_tween().tween_callback(_draw_trace.bind(parent, point, spec, tier, tint)).set_delay(delay)
+	else:
+		_draw_trace(parent, point, spec, tier, tint)
+
+
+static func _draw_trace(parent: Node, point: Vector3, spec: Array, tier: int, tint: Color) -> void:
+	var mi := _traces.acquire(parent, VfxKit.material("trace"))
+	if mi == null:
+		return
+	var radius := float(spec[3]) * (0.78 + minf(tier, 8) * 0.035)
+	mi.mesh = VfxKit.decal_mesh()
+	mi.global_position = Vector3(point.x, 0.086, point.z)
+	mi.scale = Vector3(radius, 1, radius)
+	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("design", Vector4(spec[0], spec[1], tier, -1 if int(spec[1]) % 2 else 1))
+	mi.set_instance_shader_parameter("age", 0.0)
+	var tw := mi.create_tween()
+	tw.tween_method(func(age: float) -> void: mi.set_instance_shader_parameter("age", age), 0.0, 1.0, 0.36 + 0.025 * tier)
+	tw.tween_callback(mi.hide)
+
+
 static func reset_counters() -> void:
+	_traces.clear()
 	if _contact_material:
 		print_verbose("[Survive.Contact] released pool")
 	_contacts.clear()

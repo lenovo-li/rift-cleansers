@@ -9,6 +9,8 @@ static func play(ev: Array, scene: Node, my_slot: int, players_by_slot: Dictiona
 	match ev[0]:
 		"boss_cue":
 			preload("res://presentation/boss_cue.gd").play(scene, ev[1], ev[2], ev[3])
+		"trace_cast":
+			SkillVfx.trace_cast(scene, ev[1], ev[2], ev[3], ev[4])
 		"contact":
 			SkillVfx.contact(scene, ev[1], ev[2], ev[3], ev[4], ev[5])
 		"cone":

@@ -33,6 +33,16 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 		SfxManager.impact(parent, "impact_death_mark", result.marked[0], 0.0, false)
 	elif skill_id in ACTIVATIONS:
 		SfxManager.impact(parent, "impact_" + skill_id, ctx.origin, 0.07, false)
+	if skill_id != "meteor":
+		var point := ctx.origin
+		if skill_id in ["fireball", "arcane_barrage"] and not result.get("impacts", []).is_empty():
+			point = result.impacts[0]
+		elif skill_id == "death_mark" and hits > 0:
+			point = result.marked[0]
+		elif skill_id in ["shield_bash", "charge", "flame_cleave", "ice_lance", "shadow_step",
+				"chain_lightning", "execute", "eviscerate", "backstab", "poison_blade", "smite", "holy_wrath"]:
+			point = ctx.contact_position if ctx.contact_strength > 0 else ctx.origin
+		SkillVfx.trace_cast(parent, skill_id, point, tier, impact_delay(skill_id, ctx.origin.distance_to(point)))
 	match skill_id:
 		"shield_bash":
 			if hits > 0:

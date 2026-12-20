@@ -1,5 +1,5 @@
 class_name SkillFx extends RefCounted
-## 24 个技能 + 4 种普攻的表现编排：按技能结果和段位（tier 1/3/5/8）组合 SkillVfx 的特效原语。
+## 40 个技能 + 4 种普攻的表现编排：按技能结果和段位（tier 1/3/5/8）组合 SkillVfx 的特效原语。
 ## 四档视觉进化的统一思路（文档 05 §5「四档视觉成长」，盾击是原型）：
 ##   1 段 基础形态，小而清楚；3 段 更亮 + 多一层元素（法阵、火花、第二道光）；
 ##   5 段 形态质变（数量翻倍、新部件、形状变化）；8 段 环境级（大冲击波、地面痕迹、颜色升级为金白/橙红）。
@@ -167,9 +167,9 @@ static func _elementalist(p: Node, caster: Node3D, id: String, r: Dictionary, or
 					SkillVfx.arc(p, link[0], link[1], Color(STORM, 0.7))
 			if tier >= 3 and not links.is_empty():
 				SkillVfx.rune(p, caster.global_position, 1.5, Color(STORM, 0.8), "expand", 0.3, "rune_circle")
-			if tier >= 8:
-				for link: Array in links:
-					SkillVfx.shockwave(p, link[1], 1.6, Color(0.7, 0.75, 1.0, 1.0), 0.25)
+			if tier >= 8 and not links.is_empty():
+				# Leave the central chain readable. Discharge at its final target.
+				SkillVfx.shockwave(p, links.back()[1], 1.9, Color(0.7, 0.75, 1.0, 0.64), 0.32)
 		"meteor":
 			SkillVfx.meteor_fall(p, r.center, float(r.radius), float(r.delay), tier)
 			SkillVfx.rune(p, origin, 1.6, Color(EMBER, 0.8), "expand", 0.4, "rune_circle")
@@ -180,6 +180,7 @@ static func _elementalist(p: Node, caster: Node3D, id: String, r: Dictionary, or
 
 ## 陨石落地（strike_landed）：按段位加码爆炸。
 static func meteor_landed(p: Node, center: Vector3, radius: float, second_wave: bool, tier: int) -> void:
+	SkillVfx.trace_cast(p, "meteor", center, tier, 0.0)
 	SkillVfx.meteor_impact(p, center, radius, second_wave)
 	if tier >= 3:
 		SkillVfx.spike_ring(p, center, radius * 0.8, "rock", 8)

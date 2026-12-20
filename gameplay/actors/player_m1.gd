@@ -157,6 +157,7 @@ func _ready() -> void:
 	for id: String in cdef.starting:
 		ability_system.add_skill(SkillFactory.create(id))
 	ability_system.strike_landed.connect(_on_strike_landed)
+	ability_system.zone_landed.connect(_on_zone_landed)
 	if control == ControlMode.LOCAL or control == ControlMode.PREDICTED:
 		if not _talents_set:
 			talent_ranks = Talents.ranks(character_id)
@@ -980,10 +981,16 @@ func _auto_aim_for_skill(skill_id: String, enemies: Array) -> void:
 
 
 ## 陨石术落地：表现层播放爆炸。
+func _on_zone_landed(id: String, point: Vector3) -> void:
+	SfxManager.impact(_fx_parent, "impact_" + id, point, 0.0, false)
+
+
 func _on_strike_landed(strike: Dictionary, hits: int) -> void:
 	var previous := SkillVfx.source_slot
 	SkillVfx.source_slot = net_slot
 	if strike.get("kind", "") == "knives":
+		if hits > 0:
+			_on_zone_landed("fan_of_knives", strike.center)
 		SkillVfx.pulse_ring(_fx_parent, strike.center, strike.radius, Color(0.8, 0.8, 0.95, 0.25), 0.2)
 		# 刀扇 8 段第二轮：一圈飞刀从身上再次甩出
 		SkillVfx.whirlwind(_fx_parent, self, float(strike.radius) * 0.6, 0.35, Color(1.0, 0.5, 0.6, 0.5), "blades", 8)
@@ -993,6 +1000,5 @@ func _on_strike_landed(strike: Dictionary, hits: int) -> void:
 		var meteor: Skill = ability_system.get_skill("meteor")
 		SkillFx.meteor_landed(_fx_parent, strike.center, strike.radius, strike.get("second_wave", false),
 				meteor.get_tier() if meteor != null else 1)
-		if hits > 0:
-			SfxManager.play(_fx_parent, "explode")
+		_on_zone_landed("meteor", strike.center)
 	SkillVfx.source_slot = previous

@@ -3,6 +3,7 @@ class_name AbilitySystem extends RefCounted
 
 signal skill_cast(skill_id: String, result: Dictionary)
 ## 延迟打击落地（表现层播放爆炸）：strike 为 SkillContext.queue_strike 的字典，hits 为命中数。
+signal zone_landed(skill_id: String, position: Vector3)
 signal strike_landed(strike: Dictionary, hits: int)
 
 var zones: Array[GroundZone] = []
@@ -94,11 +95,13 @@ func cast(skill_id: String, ctx: SkillContext) -> Dictionary:
 	if not can_cast(skill_id):
 		return {}
 	var skill: Skill = _skills[skill_id]
+	ctx.separate_audio = true
 	var result: Dictionary = skill.cast(ctx)
 	# 技能可以用 result.cooldown 覆盖本次冷却（影步击杀刷新、处决斩杀返还）
 	_cooldowns[skill_id] = float(result.get("cooldown", skill.get_cooldown())) * cooldown_mult \
 			* float(cooldown_overrides.get(skill_id, 1.0))
 	for zone: GroundZone in ctx.new_zones:
+		zone.source_skill = skill_id
 		if zone.element.is_empty():
 			zone.element = ctx.element
 			zone.intensity = ctx.intensity
@@ -120,7 +123,9 @@ func tick(delta: float, targets: Array, allies: Array = []) -> void:
 		_cooldowns[skill_id] = maxf(0.0, float(_cooldowns[skill_id]) - delta)
 	for zone: GroundZone in zones:
 		zone.tick_heal(delta, allies)
-		zone.tick(delta, targets)
+		var landed := zone.tick(delta, targets)
+		if landed > 0 and zone.damage_per_tick > 0.0 and not zone.source_skill.is_empty():
+			zone_landed.emit(zone.source_skill, zone.contact)
 	for i in range(zones.size() - 1, -1, -1):
 		if zones[i].is_expired():
 			zones.remove_at(i)
@@ -136,6 +141,7 @@ func tick(delta: float, targets: Array, allies: Array = []) -> void:
 static func resolve_strike(s: Dictionary, targets: Array) -> int:
 	var ctx: SkillContext = SkillContext.new()
 	ctx.origin = s.center
+	ctx.separate_audio = true
 	ctx.targets = targets
 	ctx.magnet = s.get("magnet", false)
 	ctx.element = str(s.get("element", ""))

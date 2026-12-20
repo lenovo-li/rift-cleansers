@@ -234,7 +234,114 @@ def effect(family, key, pitch, index):
     m.finish(BANK / (name + '.ogg'), peak, min(.86, length*.8), .16 if small else .24)
 
 
+# Voice, fundamental, rhythmic score (onset in milliseconds, semitone offset).
+# These are contact/activation layers, separate from the longer casting sounds.
+IMPACTS = {
+    'shield_bash': ('plate', 162, [(0,0),(32,12)]),
+    'whirlwind': ('cut', 226, [(0,3),(69,-2)]),
+    'taunt': ('horn', 132, [(0,0),(97,7)]),
+    'charge': ('plate', 116, [(0,5),(39,0),(78,-2)]),
+    'ground_slam': ('stone', 72, [(0,0),(50,-3),(117,-5)]),
+    'reflect_aura': ('plate', 332, [(0,0),(73,7),(132,12)]),
+    'earthquake': ('stone', 53, [(0,0),(81,2),(150,-1)]),
+    'iron_wall': ('plate', 195, [(0,0),(80,0),(131,5)]),
+    'war_cry': ('horn', 104, [(0,0),(69,5),(130,12)]),
+    'flame_cleave': ('ember', 142, [(0,7),(37,0),(87,-5)]),
+    'fireball': ('ember', 92, [(0,0),(55,-4)]),
+    'ice_lance': ('ice', 783, [(0,12),(26,7),(66,0)]),
+    'frost_nova': ('ice', 518, [(0,0),(37,5),(74,9),(110,17)]),
+    'chain_lightning': ('arc', 246, [(0,0),(26,5),(57,12),(99,17)]),
+    'meteor': ('ember', 62, [(0,0),(51,-1),(169,-4)]),
+    'storm_field': ('arc', 161, [(0,12),(68,0)]),
+    'thunderstorm': ('arc', 107, [(0,7),(12,2),(61,0),(170,-2)]),
+    'frost_barrier': ('ice', 330, [(0,0),(66,12),(150,7)]),
+    'arcane_barrage': ('ice', 622, [(0,0),(44,4),(88,7),(132,12)]),
+    'lava_blast': ('ember', 83, [(0,0),(60,5),(133,9),(179,-2)]),
+    'shadow_step': ('shade', 198, [(0,12),(32,0)]),
+    'fan_of_knives': ('cut', 396, [(0,5),(29,0),(67,-3)]),
+    'death_mark': ('shade', 295, [(0,0),(105,-6)]),
+    'blade_flurry': ('cut', 343, [(0,0),(23,7),(63,0),(99,7)]),
+    'smoke_bomb': ('shade', 116, [(0,0),(66,7),(136,12)]),
+    'execute': ('cut', 136, [(0,12),(71,-4)]),
+    'eviscerate': ('cut', 179, [(0,7),(31,0),(89,-7)]),
+    'shadow_clone': ('shade', 185, [(0,0),(97,0)]),
+    'backstab': ('cut', 265, [(0,12),(19,-5)]),
+    'poison_blade': ('venom', 416, [(0,0),(36,-6),(96,-2)]),
+    'holy_nova': ('sun', 349, [(0,0),(39,7),(86,12)]),
+    'smite': ('sun', 196, [(0,12),(25,0),(129,7)]),
+    'sanctuary': ('chime', 392, [(0,0),(95,7),(191,16)]),
+    'divine_shield': ('chime', 523, [(0,7),(50,0),(92,12)]),
+    'blessing': ('chime', 440, [(0,0),(65,4),(133,7)]),
+    'divine_intervention': ('chime', 330, [(0,0),(68,7),(132,12),(222,19)]),
+    'guardian_angel': ('chime', 294, [(0,12),(80,7),(152,12),(215,16)]),
+    'purify': ('sun', 494, [(0,7),(49,12),(117,19)]),
+    'resurrection': ('chime', 262, [(0,0),(80,7),(169,16),(250,24)]),
+    'holy_wrath': ('sun', 147, [(0,0),(31,12),(61,19),(108,24)]),
+}
+
+
+def skill_impacts():
+    for key, (voice, base, score_) in IMPACTS.items():
+        for index in range(3):
+            name = f'impact_{key}_{index:03d}'
+            m = Mix(name, .85 if voice in ('sun', 'chime') else .56)
+            drift = m.rng.uniform(.972, 1.028) if voice != 'chime' else 1.
+            for i, (ms, step) in enumerate(score_):
+                at = ms/1000
+                f = base * drift * 2**(step/12)
+                gain = .6/(1+i*.46)
+                pan = (i%2-.5)*.47 if i else 0
+                def noise(t, low, high, amp):
+                    m.grit(at, t, low, high, amp*gain, pan)
+                if voice == 'plate':
+                    noise(.08, 1300, 6800, .52)
+                    for ratio in (1, 2.59, 4.31, 6.82):
+                        m.note(at, f*ratio, .37, gain/ratio**.74, pan, partials=(1.,))
+                elif voice == 'stone':
+                    noise(.38, 70, 510, .68)
+                    noise(.076, 821, 3666, .39)
+                    m.note(at, f, .36, gain, bend=1.8)
+                elif voice == 'horn':
+                    m.note(at, f, .32, gain, pan, -.22, .012, partials=(1.,.74,.51,.32,.24))
+                    noise(.18, 126, 840, .18)
+                elif voice == 'ember':
+                    m.note(at, f, .32, gain, bend=2.3)
+                    noise(.32, 140, 1280, .72)
+                    for j in range(9):
+                        m.grit(at+m.rng.random()*.22, .024, 2100, 7800, gain*.24, pan)
+                elif voice == 'ice':
+                    m.bell(at, f, gain, .29, pan)
+                    noise(.068, 3100, 11200, .47)
+                    m.note(at+.011, f*1.42, .12, gain*.28, -pan, -.3)
+                elif voice == 'arc':
+                    for j in range(4):
+                        m.grit(at+j*.006, .022, 720, 9900, gain*.58, pan)
+                    m.note(at, f, .17, gain, pan, 4.8, partials=(1.,.53,.32,.22))
+                elif voice == 'cut':
+                    noise(.11, 1400, 7820, .67)
+                    m.note(at, f, .122, gain, pan, 2.2)
+                    m.note(at, f*3.1, .17, gain*.27, -pan, -.3)
+                elif voice == 'shade':
+                    noise(.24, 224, 1420, .51)
+                    m.note(at, f, .22, gain, pan, 1.57)
+                    m.grit(at+.035, .16, 1600, 4900, gain*.16, -pan, True)
+                elif voice == 'venom':
+                    noise(.18, 1310, 8100, .32)
+                    m.note(at, f, .125, gain, pan, -.86)
+                elif voice in ('sun', 'chime'):
+                    m.bell(at, f, gain, .55, pan)
+                    m.note(at, f*1.5, .49, gain*.4, -pan, attack=.022)
+                    noise(.21, 3200, 7200, .13 if voice == 'sun' else .044)
+                else:
+                    raise ValueError(voice)
+            if voice not in ('chime', 'horn'):
+                m.note(0, 88*drift, .22, .57, bend=2.36)
+            m.finish(BANK/(name+'.ogg'), .54, .36, .19)
+    print(f'[Audio.Impacts] verified {len(IMPACTS)} skills x 3 stereo variations')
+
+
 def effects():
+    skill_impacts()
     BANK.mkdir(parents=True, exist_ok=True)
     count = 0
     for family, voices in VOICES.items():

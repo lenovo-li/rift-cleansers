@@ -1,28 +1,47 @@
 extends RefCounted
 ## 只消费施法结果，不更改角色位移、属性或技能状态。
 
+# Abilities without a damage event still have an audible moment of activation.
+const ACTIVATIONS := ["taunt", "reflect_aura", "iron_wall", "war_cry", "frost_barrier",
+	"smoke_bomb", "holy_nova", "sanctuary", "divine_shield", "blessing", "divine_intervention",
+	"guardian_angel", "purify", "resurrection"]
+const FLIGHTS := {"fireball": "fire", "ice_lance": "ice", "fan_of_knives": "knife"}
+
+
+static func impact_delay(id: String, distance: float) -> float:
+	if FLIGHTS.has(id):
+		return distance / float(SkillVfx.MISSILE_SPEED[FLIGHTS[id]])
+	if id == "arcane_barrage":
+		return 0.73  # UniqueFx charge + first missile flight.
+	return 0.0
+
+
 static func play(player: CharacterBody3D, parent: Node, skill_id: String, result: Dictionary, ctx: SkillContext) -> void:
 	var tier: int = int(result.get("tier", 1))
 	var skill: Skill = player.ability_system.get_skill(skill_id)
 	var intensity: float = skill.vfx_intensity() if skill != null else 1.0
 	var hits: int = int(result.get("hits", 0))
 	if ctx.contact_strength > 0:
-		var flight: String = {"fireball": "fire", "ice_lance": "ice", "fan_of_knives": "knife"}.get(skill_id, "")
+		var flight: String = FLIGHTS.get(skill_id, "")
+		var delay := impact_delay(skill_id, ctx.origin.distance_to(ctx.contact_position))
+		SfxManager.impact(parent, "impact_" + skill_id, ctx.contact_position, delay, ctx.contact_strength == 3)
 		if flight.is_empty() or ctx.contact_strength == 3:
 			var element := Elements.of(skill_id)
 			var color := Elements.color(element) if not element.is_empty() else Color("ffbd69")
 			SkillVfx.contact(parent, ctx.origin, ctx.contact_position, ctx.contact_strength, color, flight)
+	elif skill_id == "death_mark" and hits > 0:
+		SfxManager.impact(parent, "impact_death_mark", result.marked[0], 0.0, false)
+	elif skill_id in ACTIVATIONS:
+		SfxManager.impact(parent, "impact_" + skill_id, ctx.origin, 0.07, false)
 	match skill_id:
 		"shield_bash":
 			if hits > 0:
 				player._shake(0.2 + 0.05 * tier)
 				HitStop.trigger(player.get_tree(), 0.03 + 0.005 * tier)
-				SfxManager.play(parent, "heavy")
 		"taunt":
 			SfxManager.play(parent, "shield_up")
 		"charge":
 			if hits > 0:
-				SfxManager.play(parent, "heavy")
 				HitStop.trigger(player.get_tree(), 0.04)
 			player._shake(0.2 + (0.1 if tier >= 5 else 0.0))
 		"ground_slam":
@@ -34,38 +53,26 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 			SfxManager.play(parent, "shield_up")
 		"fireball":
 			SfxManager.play(parent, "fire_cast")
-			if hits > 0:
-				SfxManager.play(parent, "fire_impact")
 		"ice_lance":
 			SfxManager.play(parent, "ice_cast")
-			if hits > 0:
-				SfxManager.play(parent, "ice_shatter")
 		"frost_nova":
 			SfxManager.play(parent, "ice_shatter")
 			player._shake(0.2)
 		"chain_lightning":
 			SfxManager.play(parent, "lightning_cast")
-			if hits > 0:
-				SfxManager.play(parent, "lightning_hit")
 		"shadow_step":
 			if result.get("path", []).size() >= 2:
 				if hits > 0:
-					SfxManager.play(parent, "heavy")
 					HitStop.trigger(player.get_tree(), 0.03)
 		"execute":
 			if result.has("center"):
 				if result.executed:
 					HitStop.trigger(player.get_tree(), 0.06)
 					player._shake(0.25 + (0.15 if tier >= 8 else 0.0))
-				SfxManager.play(parent, "heavy")
 		"smite":
 			SfxManager.play(parent, "lightning_cast")
-			if hits > 0:
-				SfxManager.play(parent, "explosion_heavy")
 		"holy_nova":
 			SfxManager.play(parent, "heal_cast")
-			if hits > 0:
-				SfxManager.play(parent, "explosion_heavy")
 		"blessing":
 			SfxManager.play(parent, "holy_buff")
 		"sanctuary":
@@ -76,17 +83,6 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 			SfxManager.play(parent, "fire_cast")
 		"storm_field":
 			SfxManager.play(parent, "lightning_cast")
-		"whirlwind":
-			if hits > 0:
-				SfxManager.play(parent, "heavy")
-		"fan_of_knives":
-			if hits > 0:
-				SfxManager.play(parent, "crit_hit")
-		"death_mark":
-			SfxManager.play(parent, "crit_hit")
-		"blade_flurry":
-			if hits > 0:
-				SfxManager.play(parent, "crit_hit")
 		"divine_intervention":
 			SfxManager.play(parent, "holy_buff")
 		"earthquake":
@@ -101,24 +97,16 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 			player._shake(0.15)
 		"flame_cleave":
 			SfxManager.play(parent, "sk_flame_cleave")
-			if hits > 0:
-				SfxManager.play(parent, "fire_impact")
 			player._shake(0.2)
 		"thunderstorm":
 			SfxManager.play(parent, "sk_thunderstorm")
 			player._shake(0.25)
 		"frost_barrier":
 			SfxManager.play(parent, "sk_frost_barrier")
-			if hits > 0:
-				SfxManager.play(parent, "ice_shatter")
 		"arcane_barrage":
 			SfxManager.play(parent, "sk_arcane_barrage")
-			if hits > 0:
-				SfxManager.play(parent, "crit_hit")
 		"lava_blast":
 			SfxManager.play(parent, "sk_lava_blast")
-			if hits > 0:
-				SfxManager.play(parent, "explosion_heavy")
 			player._shake(0.3 + 0.1 * tier)
 		"eviscerate":
 			if result.has("center"):
@@ -139,8 +127,6 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 			SfxManager.play(parent, "sk_guardian_angel")
 		"purify":
 			SfxManager.play(parent, "sk_purify")
-			if hits > 0:
-				SfxManager.play(parent, "explosion_heavy")
 		"resurrection":
 			SfxManager.play(parent, "sk_resurrection")
 			if int(result.get("revived", 0)) > 0:

@@ -12,7 +12,7 @@ class_name SfxManager extends RefCounted
 const AUDIO_DIR: String = "res://assets/sfx/generated/"
 
 ## 类别 -> [文件前缀, 最小间隔毫秒, 音量 dB, 音高范围]
-const CATEGORIES: Dictionary = {
+const BASE_CATEGORIES: Dictionary = {
 	"strike_iron": ["strike_iron", 75, -4.0, Vector2(0.97, 1.03)],
 	"strike_bone": ["strike_bone", 75, -4.0, Vector2(0.97, 1.03)],
 	"strike_arcane": ["strike_arcane", 75, -5.0, Vector2(0.98, 1.02)],
@@ -93,6 +93,17 @@ const CATEGORIES: Dictionary = {
 	"ui_open": ["ui_open", 100, -3.0, Vector2(1.0, 1.0)],
 	"ui_close": ["ui_close", 100, -3.0, Vector2(1.0, 1.0)],
 }
+static var CATEGORIES := _categories()
+
+
+static func _categories() -> Dictionary:
+	var all := BASE_CATEGORIES.duplicate()
+	for id: String in preload("res://gameplay/abilities/skill_catalog.gd").DATA:
+		var key := "impact_" + id
+		all[key] = [key, 140, -3.5, Vector2(0.99, 1.01)]
+	return all
+
+
 const VARIANTS: int = 5
 ## 同时存在的播放器上限（500 敌人同时挨打时不让音频线程爆掉）
 const MAX_VOICES: int = 24
@@ -233,7 +244,7 @@ static func play_at(parent: Node, category: String, position: Vector3) -> AudioS
 	# 远端首领保留方位，场地边缘也能听到阶段提示。复用池时需恢复普通音效的衰减。
 	var boss := category.begins_with("boss_")
 	player.max_distance = 0.0 if boss else 50.0
-	var contact := category.begins_with("strike_") or category == "crit_hit"
+	var contact := category.begins_with("strike_") or category.begins_with("impact_") or category == "crit_hit"
 	player.unit_size = 26.0 if boss or contact else 12.0
 	if contact:
 		player.max_distance = 84.0

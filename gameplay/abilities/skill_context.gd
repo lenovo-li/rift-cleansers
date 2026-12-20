@@ -46,6 +46,7 @@ var hit_log: Array = []
 # Keep one world-space contact per cast, preferring the first critical hit.
 var contact_position := Vector3.ZERO
 var contact_strength := 0
+var separate_audio := false
 ## 本次施放中击杀了带死亡标记的敌人的数量（冷却返还）
 var marked_kills: int = 0
 ## 击退距离倍率（冲击波戒指）、碎裂伤害倍率
@@ -111,7 +112,7 @@ func hit(target: Variant, base_damage: float, heavy: bool = false, guaranteed_mu
 	if strength > contact_strength and damage > 0.0:
 		contact_position = target.global_position
 		contact_strength = strength
-	deal(target, damage, critical)
+	deal(target, damage, critical, separate_audio)
 	if not target in hit_log:
 		hit_log.append(target)
 	if target.is_alive:

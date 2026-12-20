@@ -74,3 +74,19 @@ func test_weapon_banks() -> String:
 	if SfxManager.contact_bank("skeleton", false) != "strike_bone" or SfxManager.contact_bank("skeleton", true) != "strike_iron":
 		return "目标材质识别错误"
 	return ""
+
+
+func test_every_skill_has_a_unique_impact() -> String:
+	var seen := {}
+	for id in preload("res://gameplay/abilities/skill_catalog.gd").DATA:
+		var clips := SfxManager._load("impact_" + id)
+		if clips.size() != 3:
+			return "缺少独立音效 " + id
+		for clip: AudioStream in clips:
+			if seen.has(clip.resource_path) or clip.get_length() < 0.4:
+				return "音效重复或截断 " + id
+			seen[clip.resource_path] = true
+	var feedback := preload("res://presentation/combat_feedback.gd")
+	if not is_equal_approx(feedback.impact_delay("ice_lance", 23.0), 0.5):
+		return "冰枪落点时序错误"
+	return ""

@@ -25,6 +25,8 @@ var element_mods: Dictionary = {}
 var kind: String = ""
 ## 可选：每秒治疗区域内的队友（牧师圣域）。队友需有 is_dead、global_position、heal(float)。
 var heal_per_second: float = 0.0
+var source_skill := ""
+var contact := Vector3.ZERO
 var _tick_timer: float = 0.0
 
 
@@ -67,7 +69,9 @@ func tick(delta: float, targets: Array) -> int:
 		_tick_timer -= TICK_INTERVAL
 		for t: Variant in targets:
 			if is_instance_valid(t) and t.is_alive and contains(t.global_position):
-				t.take_damage(damage_per_tick)
+				if hits == 0:
+					contact = t.global_position
+				SkillContext.deal(t, damage_per_tick, false, not source_skill.is_empty())
 				# 应用元素（区域每跳附着30%强度）
 				if t.is_alive and not element.is_empty():
 					Elements.apply(t, element, intensity * 0.3, damage_per_tick, targets, element_mods)

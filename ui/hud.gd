@@ -33,6 +33,8 @@ var _stats_label: Label  # 敌人数常驻
 var _items_label: RichTextLabel
 var _items_expanded: bool = false  # Tab 展开装备栏
 var _combo_label: Label
+var _finisher: Label
+var _finish_time := 0.0
 var _skill_panels: Array[Dictionary] = []
 var _boss_box: PanelContainer
 var _boss_hint: Label
@@ -189,7 +191,20 @@ func show_toast(text: String, seconds: float = 2.5) -> void:
 	_toast.modulate.a = 1.0
 
 
+func show_finisher(id: String) -> void:
+	var effect := UpgradeSystem.Chain.rune(id)
+	_finisher.text = "%s     /     %s" % [effect[2], effect[3]]
+	_finish_time = 1.35
+	_finisher.show()
+
+
 func _build_skill_bar() -> void:
+	add_to_group("combo_hud")
+	_finisher = _label(self, 24)
+	_finisher.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_finisher.add_theme_color_override("font_color", Color("ffda88"))
+	_place(_finisher, Vector4(0.5, 1, 0.5, 1), Vector4(-334, -252, 334, -208))
+	_finisher.hide()
 	_combo_label = _label(self, 20)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_combo_label.add_theme_stylebox_override("normal", UiTheme.frame(Color("091321e6"), Color("675435"), 4))
@@ -267,6 +282,10 @@ func _build_boss_bar() -> void:
 
 
 func _process(delta: float) -> void:
+	if _finish_time > 0:
+		_finish_time = maxf(0.0, _finish_time - delta)
+		_finisher.modulate.a = minf(_finish_time * 3.0, 1.0)
+		_finisher.visible = _finish_time > 0
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)

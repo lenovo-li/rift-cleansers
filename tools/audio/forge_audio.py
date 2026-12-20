@@ -280,6 +280,40 @@ IMPACTS = {
 }
 
 
+# A short two-note lift leaves space for the skill impact. The finish resolves
+# its interval with a different attack and register for each branch.
+def chain_cues():
+    for key, base, notes in (
+        ('link', 69, (0, 7)), ('citadel', 43, (0, 7, 12)), ('quake', 38, (12, 7, 0)),
+        ('solar', 45, (0, 12, 19)), ('polar', 74, (7, 0, 12)),
+        ('hunt', 57, (12, 0, 3)), ('venom', 50, (7, 6, 0)),
+        ('dawn', 65, (0, 4, 7, 14)), ('verdict', 55, (12, 7, 0, 19)),
+    ):
+        name = 'chain_' + key + '_000'
+        m = Mix(name, .52 if key == 'link' else 1.12)
+        for j, step in enumerate(notes):
+            at, f, pan = j*.058, hz(base+step), .28*(-1)**j
+            if key in ('link', 'polar', 'dawn', 'verdict'):
+                m.bell(at, f, .31, .32 if key == 'link' else .75, pan)
+                m.grit(at, .08, 3700, 9300, .04, -pan)
+            elif key in ('hunt', 'venom'):
+                m.grit(at, .13, 1800-j*440, 6700, .12, pan, swell=True)
+                m.note(at+.027, f, .30, .36, -pan, bend=.84 if key == 'hunt' else -.45)
+            else:
+                m.note(at, f, .55, .42, pan, bend=.36, partials=(1, .47, .28, .16))
+                m.grit(at, .19, 73, 990, .13, -pan)
+        if key in ('citadel', 'verdict'):
+            m.bell(.12, 587, .17, .62)
+        if key in ('solar', 'quake', 'verdict', 'venom'):
+            m.note(.12, 61, .54, .65, bend=1.1)
+            m.grit(.12, .4, 90, 1260, .23)
+        if key in ('polar', 'solar', 'dawn'):
+            for j in range(10):
+                m.bell(.17+j*.038, hz(base+notes[j % len(notes)]+12), .032, .29, .54*(-1)**j)
+        m.finish(BANK/(name+'.ogg'), .39 if key == 'link' else .58, .48, .17)
+    print('[Audio.Forge] verified link and eight finishers')
+
+
 def skill_impacts():
     for key, (voice, base, score_) in IMPACTS.items():
         for index in range(3):
@@ -342,6 +376,7 @@ def skill_impacts():
 
 def effects():
     skill_impacts()
+    chain_cues()
     BANK.mkdir(parents=True, exist_ok=True)
     count = 0
     for family, voices in VOICES.items():

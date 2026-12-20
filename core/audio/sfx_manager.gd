@@ -93,11 +93,18 @@ const BASE_CATEGORIES: Dictionary = {
 	"ui_open": ["ui_open", 100, -3.0, Vector2(1.0, 1.0)],
 	"ui_close": ["ui_close", 100, -3.0, Vector2(1.0, 1.0)],
 }
+const ENDING_SOUNDS := {
+	"不破城塞": "chain_citadel", "崩山": "chain_quake", "日陨": "chain_solar", "极夜": "chain_polar",
+	"追魂": "chain_hunt", "蚀骨": "chain_venom", "晨曦": "chain_dawn", "断罪": "chain_verdict",
+}
 static var CATEGORIES := _categories()
 
 
 static func _categories() -> Dictionary:
 	var all := BASE_CATEGORIES.duplicate()
+	all["chain_link"] = ["chain_link", 200, -5.0, Vector2.ONE]
+	for cue in ENDING_SOUNDS.values():
+		all[cue] = [cue, 220, -3.0, Vector2.ONE]
 	for id: String in preload("res://gameplay/abilities/skill_catalog.gd").DATA:
 		var key := "impact_" + id
 		all[key] = [key, 140, -3.5, Vector2(0.99, 1.01)]

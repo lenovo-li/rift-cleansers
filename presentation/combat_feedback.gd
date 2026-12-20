@@ -34,6 +34,10 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 	elif skill_id in ACTIVATIONS:
 		SfxManager.impact(parent, "impact_" + skill_id, ctx.origin, 0.07, false)
 	var combo: Dictionary = result.get("combo", {}).duplicate()
+	if combo.get("depth", 0) == 2:
+		SfxManager.impact(parent, "chain_link", combo.point, 0.07, false)
+	elif combo.get("depth", 0) == 3:
+		SfxManager.impact(parent, SfxManager.ENDING_SOUNDS[combo.label], combo.point, 0.24, false)
 	if skill_id != "meteor" or result.has("center"):
 		var point := ctx.origin
 		if skill_id in ["fireball", "arcane_barrage"] and not result.get("impacts", []).is_empty():

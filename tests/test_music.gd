@@ -76,6 +76,20 @@ func test_weapon_banks() -> String:
 	return ""
 
 
+func test_link_and_finish_audio() -> String:
+	var cues := ["chain_link"]
+	for name in SkillVfx.Motion.ENDINGS:
+		var cue: String = SfxManager.ENDING_SOUNDS.get(name, "")
+		if cue.is_empty() or cue in cues:
+			return "终结音色缺失或重复 " + name
+		cues.append(cue)
+	for cue in cues:
+		var clips := SfxManager._load(cue)
+		if clips.size() != 1 or clips[0].get_length() < 0.48:
+			return "无法加载连招音效 " + cue
+	return ""
+
+
 func test_every_skill_has_a_unique_impact() -> String:
 	var seen := {}
 	for id in preload("res://gameplay/abilities/skill_catalog.gd").DATA:

@@ -664,6 +664,8 @@ static func trace_cast(parent: Node, id: String, point: Vector3, tier: int, dela
 	record(["trace_cast", id, point, tier, delay, facing, combo])
 	if not VfxKit.enabled() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
+	if combo.get("depth", 0) == 3 and source_slot == local_slot:
+		parent.get_tree().call_group("combo_hud", "show_finisher", id)
 	var spec: Array = TRACES[id]
 	var tint := scaled_color(Color(spec[2], 0.74))
 	if tint.a <= 0.0:

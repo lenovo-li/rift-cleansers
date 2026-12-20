@@ -6,6 +6,7 @@ signal skill_cast(skill_id: String, result: Dictionary)
 signal zone_landed(skill_id: String, position: Vector3)
 signal strike_landed(strike: Dictionary, hits: int)
 
+var chain := preload("res://gameplay/abilities/skill_chain.gd").new()
 var zones: Array[GroundZone] = []
 var strikes: Array[Dictionary] = []
 ## 该角色可学的技能，顺序也用于联机索引。空时退回 SkillFactory.SKILL_IDS。
@@ -43,6 +44,8 @@ func add_skill(skill: Skill) -> void:
 
 ## 卸下技能（技能替换用）。返回原栏位下标，未拥有返回 -1。
 func remove_skill(skill_id: String) -> int:
+	if skill_id == chain.first or skill_id == chain.last:
+		chain.clear()
 	var idx: int = equipped.find(skill_id)
 	_skills.erase(skill_id)
 	_cooldowns.erase(skill_id)
@@ -97,6 +100,7 @@ func cast(skill_id: String, ctx: SkillContext) -> Dictionary:
 	var skill: Skill = _skills[skill_id]
 	ctx.separate_audio = true
 	var result: Dictionary = skill.cast(ctx)
+	chain.resolve(skill_id, ctx, result)
 	# 技能可以用 result.cooldown 覆盖本次冷却（影步击杀刷新、处决斩杀返还）
 	_cooldowns[skill_id] = float(result.get("cooldown", skill.get_cooldown())) * cooldown_mult \
 			* float(cooldown_overrides.get(skill_id, 1.0))
@@ -119,6 +123,7 @@ func has_zones() -> bool:
 
 ## 推进冷却、地面效果和延迟打击。allies：治疗类地面效果（圣域）作用的玩家。
 func tick(delta: float, targets: Array, allies: Array = []) -> void:
+	chain.tick(delta)
 	for skill_id: String in _cooldowns.keys():
 		_cooldowns[skill_id] = maxf(0.0, float(_cooldowns[skill_id]) - delta)
 	for zone: GroundZone in zones:

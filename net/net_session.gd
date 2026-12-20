@@ -832,6 +832,7 @@ func _apply_players(states: Array, snap: bool) -> void:
 		p.revive_progress = st[9]
 		p.stats.aura_remaining = st[13]
 		Snapshot.apply_skills(p.ability_system, st[14], st[15], st[22], st[23])
+		p.ability_system.chain.restore(st[24] if st.size() > 24 else 0, p.ability_system.equipped)
 		# 同步属性加成（升级获得的移速/攻速/暴击/装备强化）
 		if st.size() > 17:
 			p.stats.bonus_move_speed = st[17]

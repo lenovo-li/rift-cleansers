@@ -38,6 +38,7 @@ const REVIVE_HEALTH_RATIO: float = 0.3
 @export var attack_interval: float = 1.0
 ## 自动施放：技能冷却好且附近有敌人时自动释放（T 键切换）。
 @export var auto_cast: bool = false
+var _auto_delay := 0.0
 
 ## 角色 id（CharacterCatalog）。远程/傀儡玩家在加入场景树前设置；
 ## 留空时（场景里的本地玩家）在 _ready 读 NetConfig.character_id——子节点 _ready 早于游戏场景，场景来不及设置。
@@ -281,7 +282,8 @@ func _physics_process(delta: float) -> void:
 				cast_skill(ability_system.slot_id(i))
 		if InputMap.has_action("dash") and Input.is_action_just_pressed("dash"):
 			dodge()
-	if auto_cast or ai_controlled:
+	_auto_delay = maxf(0.0, _auto_delay - delta)
+	if (auto_cast or ai_controlled) and _auto_delay <= 0.0:
 		_auto_cast(enemies)
 
 
@@ -452,6 +454,7 @@ func cast_skill(skill_id: String, use_aim: bool = true) -> Dictionary:
 	var result: Dictionary = ability_system.cast(skill_id, ctx)
 	if result.is_empty():
 		return result
+	_auto_delay = 0.35
 	stats.on_damage_dealt(int(result.get("hits", 0)), float(result.get("damage", 0.0)), false)
 	var previous := SkillVfx.source_slot
 	SkillVfx.source_slot = net_slot
@@ -599,14 +602,20 @@ func _auto_cast(enemies: Array) -> void:
 				break
 	if near == 0:
 		return
+	var fallback := ""
 	for id: String in ability_system.equipped:
 		if (id == "reflect_aura" or id == "smoke_bomb") and near < 5:
 			continue
 		if id == "divine_intervention" and not _someone_needs_rescue():
 			continue
 		if ability_system.can_cast(id):
-			cast_skill(id, false)
-			return
+			if ability_system.chain.accepts(id):
+				cast_skill(id, false)
+				return
+			if fallback.is_empty():
+				fallback = id
+	if not fallback.is_empty():
+		cast_skill(fallback, false)
 
 
 func _someone_needs_rescue() -> bool:
@@ -671,6 +680,8 @@ func die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	if ability_system != null:
+		ability_system.chain.clear()
 	revive_progress = 0.0
 	velocity = Vector3.ZERO
 	var reason: String = "被 %s 击倒" % last_damage_source

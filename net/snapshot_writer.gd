@@ -15,7 +15,8 @@ static func players(players_by_slot: Dictionary) -> Array:
 			p.stats.shield, p.stats.rage, p.is_dead, p.revive_progress, p.ai_controlled, p.net_input_seq,
 			p.dodge_cooldown_remaining, p.stats.aura_remaining, levels, cds, p.character_id,
 			p.stats.bonus_move_speed, p.stats.bonus_attack_speed, p.stats.bonus_crit, p.stats.equipment_power,
-			p.speed_mult(), layout(p.ability_system), p.ability_system.loadout_version])
+			p.speed_mult(), layout(p.ability_system), p.ability_system.loadout_version,
+			p.ability_system.chain.snapshot(p.ability_system.equipped)])
 	return out
 
 

@@ -43,24 +43,40 @@ def line(points, r=0.009, color=GOLD):
 
 
 def mantle(width, length, color, split=False):
-    """Draped, scalloped back panels with contrasting embroidered hems."""
+    """Continuous pleated cloth with two faces, a sewn border and a woven spearhead."""
     lp.group("mantle")
-    for i in range(-3, 4):
-        k = i / 3
-        z = 1.52 - length + (0.15 if split and not i else 0.09*abs(k))
-        x = width*k
-        fold = 0.035 * cos(i*2.5)
-        pts = [(x*0.62, -0.17, 1.49), (x*0.8, -0.28+fold, 1.22),
-               (x, -0.35+fold, 0.79), (x*1.08+0.06, -0.48+fold, z)]
-        lp.tube(pts, [width*0.16, width*0.19, width*0.21, width*0.19],
-                lp.shade(color, 1-0.07*abs(i)), seg=8, flat=0.29, flat_axis=(0,1,0))
-        if abs(i) == 3:
-            line([(a, b-0.024, c) for a,b,c in pts], 0.012)
-        line([(pts[-1][0]+u, pts[-1][1]-0.023, z+0.035) for u in (-width*0.16, width*0.16)], 0.01)
-    with lp.frame((0,-0.35,1.15), (9,0,180)):
-        jewel(0,0,0,0.068,0.16,ICE)
-        for s in (-1,1):
-            line([(0,0,0.12),(0.13*s,0,0.02),(0,0.04,-0.29)],0.012)
+
+    def drape(u, t, back=0):
+        # Shoulder yoke, billowing middle and asymmetric tails. Rings also define bend weights.
+        fold = cos(u * tau * 2.6 + 0.65*t)
+        drop = 0.11 * abs(u) + (0.26 * max(0, 1-abs(u)*3) if split else 0)
+        x = width*u*(0.64+0.51*t) + 0.065*t*t
+        y = -0.176 - 0.34*t - 0.071*sin(t*3.14) + (0.015+0.034*t)*fold
+        return (x, y-back, 1.49 - length*t + drop*t**4)
+
+    bm = bmesh.new()
+    rings = [[ [bm.verts.new(drape(i/12, j/12, b)) for i in range(-12,13)]
+               for j in range(13)] for b in (0,0.012)]
+    for side in rings:
+        for j in range(12):
+            for i in range(24):
+                bm.faces.new((side[j][i], side[j][i+1], side[j+1][i+1], side[j+1][i]))
+    for j in (0,-1):
+        a,b = rings
+        for i in range(24):
+            bm.faces.new((a[j][i],b[j][i],b[j][i+1],a[j][i+1]))
+        for i in range(12):
+            bm.faces.new((a[i][j],b[i][j],b[i+1][j],a[i+1][j]))
+    lp._finish(lp._object(bm, mathutils.Matrix.Identity(4)), color, False)
+    for t in (0.93,0.986):
+        line([drape(i/12,t,0.017) for i in range(-12,13)],0.009)
+    for sign in (-1,1):
+        for u in (0.89,1.0):
+            line([drape(sign*u,j/12,0.017) for j in range(13)],0.009)
+        for row in range(3):
+            line([drape(sign*i/16, 0.64-row*0.09-i*0.014,0.019) for i in range(12)],0.011)
+    with lp.frame(drape(0,0.33,0.042),(12,0,180)):
+        jewel(0,0,0,0.061,0.145, ICE if not split else VIOLET)
 
 
 def legs(w, metal):
@@ -183,6 +199,11 @@ def iron_guard():
     for i in range(4):
         lp.tube([(0,0.06,1.867),(0,-0.043,2.025),(0,-0.20,2.005-i*0.04),
                  (0.024*i,-0.41,1.74-i*0.084)],[0.034,0.06,0.061,0.003],(0.76,0.085,0.11),seg=7)
+    # Hammer guard: a fluted steel comb protecting the base of the plume.
+    for s in (-1,1):
+        for i in range(3):
+            line([(0.135*s,0.134,1.74-i*0.038),(0.186*s,0.018,1.79-i*0.038),
+                  (0.14*s,-0.162,1.84-i*0.038)],0.017,EDGE if not i else BRASS)
     lp.group("hand_l")
     with lp.frame((0.55,0.345,0.96),(0,0,-18)):
         shape=[(0,0.604),(0.365,0.454),(0.328,0.015),(0.228,-0.305),(0,-0.624),
@@ -243,6 +264,10 @@ def elementalist():
     for i in range(6):
         with lp.frame((0,0,0),(0,0,i*60)):
             jewel(0,0.382,0.229,0.026,0.067,ICE)
+    lp.group("head")
+    for i in range(9):
+        with lp.frame((0,0,0),(0,0,40*i)):
+            jewel(0,0.416,1.82,0.026,0.042,ICE if i%3==0 else GOLD)
     staff(-0.34,ICE)
     lp.group("hand_l")
     lp.ball((0.384,0.323,0.85),(0.081,0.081,0.081),ICE,ao=0)
@@ -259,6 +284,12 @@ def shadow_walker():
         for i in range(3):
             line([(-0.23, -0.08, 1.436-1.25-i*0.026), (0,0,0.06-i*0.029),
                   (0.21,-0.08,-0.13-i*0.021)],0.017, INK if i != 1 else BRASS)
+    for s in (-1,1):
+        lp.group("arm_l" if s>0 else "arm_r")
+        for j in range(3):
+            lp.tube([(s*0.29,0,1.43-j*0.06),(s*0.42,-0.09,1.47-j*0.06),
+                     (s*(0.51-j*0.025),-0.24,1.56-j*0.08)],
+                    [0.073,0.055,0.002], VIOLET if j==1 else INK, seg=6,flat=0.45)
     mask((0.192,0.13,0.278),VIOLET,True)
     lp.tube([(0,0.045,1.67),(0,-0.052,1.794),(0,-0.18,1.76),(0,-0.369,1.55)],
             [0.177,0.18,0.131,0.006],(0.192,0.13,0.278))
@@ -288,6 +319,12 @@ def cleric():
         for j in range(5):
             lp.blade((s*0.145,-0.21,1.375-j*0.072),0.579-j*0.035,0.158,0.068,
                      PEARL if j%2==0 else GOLD,rot=(108,s*(38+12*j),0),tip=0.69,curve=s*0.084)
+    lp.group("head")
+    for s in (-1,1):
+        for j in range(3):
+            lp.tube([(0.135*s,0.05,1.65+j*0.04),(0.198*s,0.04,1.72+j*0.04),
+                     ((0.32-j*0.038)*s,-0.075,1.78+j*0.086)],
+                    [0.028,0.045,0.001], PEARL if j!=1 else GOLD,seg=6)
     staff(-0.372,FIRE,True)
     lp.group("hand_l")
     with lp.frame((0.37,0.18,0.864),(0,0,-24)):

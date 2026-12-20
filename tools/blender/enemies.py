@@ -76,6 +76,13 @@ def zombie():
         lp.cyl((x, 0.24, 1.13), 0.075, 0.18, shirt, rot=(-90, 0, 0))             # 破袖
         _claw_hand((x - s * 0.02, 0.63, 1.07), (0, 1, -0.1), skin, r=0.069, length=0.135)
     lp.part("body")
+    # Splintered stock and the broken spikes of a prisoner collar.
+    lp.torus((0,0.15,1.16),0.226,0.043,LEATHER_DARK,seg=12,ring=5)
+    for i in range(5):
+        x=(i-2)*0.1
+        lp.tube([(x,0.04,1.13),(x*1.25,-0.03,1.26),(x*1.5,-0.12,1.43-i*0.035)],
+                [0.041,0.038,0.001],BONE,seg=5)
+    lp.part("body")
 
 
 def skeleton():
@@ -138,6 +145,15 @@ def skeleton():
         for k in range(3):
             lp.box((0, 0, 0.022), (0.36, 0.015, 0.01), lp.shade(wood, 0.7), rot=(0, 0, k * 60 - 60), bevel=0.003)
     lp.part("body")
+    lp.part("head",(0,-0.02,1.38))
+    # Notched legionary crest with a weathered copper spine.
+    for j in range(7):
+        a=j*0.35-0.6
+        y,z=math.sin(a),math.cos(a)
+        lp.tube([(0,0.02-y*0.13,1.5+z*0.13),(0,-y*0.21,1.5+z*0.21),
+                 (0,-y*0.315,1.5+z*(0.285+0.023*(j%2)))],
+                [0.027,0.046,0.036],(0.58,0.105,0.06),seg=5)
+    lp.part("body")
 
 
 def imp():
@@ -179,6 +195,12 @@ def imp():
     with lp.frame((0.08, -0.72, 0.54), (-30, 0, 0)):
         lp.cone((0, 0, 0), 0.06, 0.12, BLACK, verts=4, rot=(0, 0, 45))           # 箭头尾尖
     lp.part("body")
+    for s in (-1,1):
+        lp.tube([(0,0.285,0.75),(s*0.12,0.29,0.803),(s*0.24,0.145,0.84)],
+                [0.021,0.044,0.003],(0.29,0.063,0.04),seg=6)
+        lp.tube([(s*0.06,0.26,0.64),(s*0.19,0.21,0.54),(s*0.04,0.26,0.39)],
+                [0.018,0.036,0.009],glow,seg=6,ao=0)
+    lp.part("body")
 
 
 def ghoul():
@@ -210,6 +232,17 @@ def ghoul():
             lp.ball((x, 0.16, 0.09), (0.035, 0.025, 0.03), acid, ao=0)          # 眼
             lp.ball((x * 1.6, -0.02, 0.15), (0.03, 0.05, 0.06), skin)           # 耳
         lp.tube([(0.02, 0.22, -0.1), (0.02, 0.23, -0.2), (0.02, 0.22, -0.28)], [0.02, 0.016, 0.008], acid, ao=0)  # 滴酸
+    lp.part("body")
+    # Rib cage bent around the venom sacs.
+    for s in (-1,1):
+        for i in range(4):
+            y=0.25-i*0.15
+            lp.tube([(0,y,0.84),(s*0.19,y,0.79),(s*0.235,y-0.05,0.66),
+                     (s*0.17,y-0.1,0.51)],[0.028,0.037,0.029,0.002],BONE,seg=5)
+    lp.part("head",(0,0.36,0.72))
+    for s in (-1,1):
+        lp.tube([(s*0.09,0.57,0.66),(s*0.155,0.66,0.74),(s*0.111,0.72,0.855)],
+                [0.038,0.027,0.001],BONE,seg=6)
     lp.part("body")
 
 
@@ -254,6 +287,17 @@ def necromancer():
         lp.part("spin", (0, 0, 0.17))
         lp.ball((0, 0, 0.17), (0.07, 0.07, 0.07), orb, ao=0)                    # 法球
     lp.part("body")
+    lp.part("head",(0,0,1.4))
+    for s in (-1,1):
+        lp.tube([(s*0.12,0,1.52),(s*0.25,-0.03,1.62),(s*0.33,-0.13,1.77),
+                 (s*0.25,-0.18,1.94)],[0.066,0.058,0.032,0.002],BONE,seg=7)
+        lp.tube([(0,0.102,1.62),(s*0.15,0.067,1.64),(s*0.19,0,1.59)],0.021,GOLD,seg=5)
+    lp.part("cloth",(0,0,1))
+    for i in range(6):
+        with lp.frame((0,0,0),(0,0,i*60)):
+            lp.tube([(-0.09,0.25,0.97),(0,0.345,0.58),(0.06,0.43,0.1)],
+                    [0.042,0.028,0.012],GOLD,seg=5)
+    lp.part("body")
 
 
 def bloater():
@@ -282,6 +326,15 @@ def bloater():
         lp.part("arm_l" if x > 0 else "arm_r", (x * 2.2, 0.15, 1.05))
         lp.limb([(x * 2.2, 0.15, 1.05), (x * 2.5, 0.3, 0.85), (x * 2.3, 0.42, 0.75)], [0.06, 0.05, 0.04], skin)  # 细手臂
         _claw_hand((x * 2.3, 0.45, 0.73), (0, 1, -0.3), skin, r=0.04, length=0.06)
+    lp.part("body")
+    # Stretched leather harness and plague canisters.
+    for s in (-1,1):
+        lp.tube([(s*0.42,-0.23,1.11),(s*0.34,0.12,1.27),(s*0.29,0.39,1.15),
+                 (s*0.14,0.57,0.72),(0,0.57,0.57)],0.045,LEATHER_DARK,seg=6)
+        with lp.frame((s*0.275,-0.32,1.29),(22,s*24,0)):
+            lp.cyl((0,0,0),0.112,0.48,pus,verts=8,ao=0,bevel=0)
+            for h in (-0.15,0.065,0.22):
+                lp.cyl((0,0,h),0.135,0.061,STEEL_DARK,verts=8,bevel=0)
     lp.part("body")
 
 
@@ -326,6 +379,13 @@ def ember_guard():
         lp.box((0, 0, 0.02), (0.22, 0.04, 0.04), STEEL_DARK, bevel=0.012)
         lp.blade((0, 0, 0.04), 0.6, 0.1, 0.022, mix_ember(), rot=(90, 0, 0), tip=0.2, ao=0)
     lp.part("body")
+    for s in (-1,1):
+        lp.part("arm_l" if s>0 else "arm_r",(s*0.3,0.02,0.96))
+        for i in range(3):
+            x=s*(0.29+0.055*i)
+            lp.tube([(x,0.08,0.94),(x,-0.01,1.075),(x+s*0.07,-0.154,1.254-i*0.04)],
+                    [0.065,0.078,0.002],ember if i==1 else char,seg=5,ao=0 if i==1 else None)
+    lp.part("body")
 
 
 def mix_ember():
@@ -363,6 +423,13 @@ def frost_wraith():
         lp.cone((x, y, z), 0.05, 0.16, glow, rot=(k * 30, k * 50, 0), verts=4, ao=0)  # 漂浮冰晶
         lp.cone((x, y, z - 0.08), 0.05, 0.08, glow, rot=(180 + k * 30, k * 50, 0), verts=4, ao=0)
     lp.part("body")
+    lp.part("head",(0,0,1.22))
+    for s in (-1,1):
+        for j in range(3):
+            lp.tube([(s*0.091,0,1.3),(s*(0.17+j*0.037),-0.05,1.45),
+                     (s*(0.18+j*0.095),-0.1,1.73-j*0.11)],[0.036,0.048,0.001],
+                    ice if j==1 else glow,seg=4,ao=0)
+    lp.part("body")
 
 
 def sand_scarab():
@@ -392,6 +459,16 @@ def sand_scarab():
             lp.part("leg_l" if (x > 0) == (y != 0.0) else "leg_r", (x * 0.8, y, 0.25))
             lp.tube([(x * 0.8, y, 0.25), (x * 1.6, y + 0.04, 0.32), (x * 2.0, y + 0.06, 0.03)],
                     [0.03, 0.022, 0.008], leg, seg=8)                            # 节肢腿
+    lp.part("body")
+    lp.part("head",(0,0.34,0.28))
+    lp.tube([(0,0.39,0.29),(0,0.5,0.41),(0,0.57,0.615),(0,0.51,0.72)],
+            [0.073,0.055,0.035,0.001],GOLD,seg=6)
+    lp.part("body")
+    for s in (-1,1):
+        for i in range(3):
+            y=0.215-i*0.168
+            lp.tube([(0,y,0.525),(s*0.156,y-0.073,0.55),(s*0.296,y-0.167,0.403)],
+                    [0.013,0.034,0.005],(0.09,0.32,0.34),seg=5)
     lp.part("body")
 
 
@@ -430,4 +507,13 @@ def spore_shambler():
     lp.part("spin", (0, 0, 1.5))
     for k, (x, y, z) in enumerate(((0.3, 0.2, 1.5), (-0.25, -0.1, 1.55), (0.05, -0.3, 1.6), (-0.1, 0.3, 1.62))):
         lp.ball((x, y, z), (0.025, 0.025, 0.025), (0.8, 1.0, 0.5), ao=0)        # 孢子
+    lp.part("body")
+    lp.part("head",(0,0,1.05))
+    for i in range(12):
+        with lp.frame((0,0,0),(0,0,i*30)):
+            lp.tube([(0,0.126,1.062),(0,0.325,1.093),(0,0.376,1.155)],
+                    [0.019,0.029,0.005],spot,seg=5)
+    for x,y,h in ((-0.203,-0.095,1.46),(0.167,-0.107,1.5),(0.24,-0.031,1.335)):
+        lp.tube([(x*0.75,y,1.246),(x,y,h)],0.029,stem,seg=6)
+        lp.lathe((x,y,h),[(0.098,0),(0.07,0.064),(0.006,0.087)],cap,seg=8)
     lp.part("body")

@@ -6,6 +6,9 @@ const TICK_INTERVAL: float = 0.5
 var a: Vector3
 var b: Vector3
 var half_width: float
+var tick_interval := TICK_INTERVAL
+var single_target := false
+var _cursor := 0
 var damage_per_tick: float
 var remaining: float
 ## 可选：跟随的对象（需有 global_position）。设置后每次 tick 前把区域平移到它的位置。
@@ -37,8 +40,8 @@ func tick_heal(delta: float, allies: Array) -> float:
 	var total: float = 0.0
 	for a: Variant in allies:
 		if is_instance_valid(a) and not a.is_dead and contains(a.global_position):
-			a.heal(heal_per_second * delta)
-			total += heal_per_second * delta
+			a.heal(heal_per_second * minf(delta, remaining))
+			total += heal_per_second * minf(delta, remaining)
 	return total
 
 
@@ -62,12 +65,14 @@ func tick(delta: float, targets: Array) -> int:
 		var p: Vector3 = anchor.global_position
 		b = p + (b - a)
 		a = p
+	_tick_timer += minf(remaining, delta)
 	remaining -= delta
-	_tick_timer += delta
 	var hits: int = 0
-	while _tick_timer >= TICK_INTERVAL:
-		_tick_timer -= TICK_INTERVAL
-		for t: Variant in targets:
+	while _tick_timer + 0.00001 >= tick_interval:
+		_tick_timer -= tick_interval
+		for i in targets.size():
+			var index := (_cursor + i) % targets.size() if single_target else i
+			var t: Variant = targets[index]
 			if is_instance_valid(t) and t.is_alive and contains(t.global_position):
 				if hits == 0:
 					contact = t.global_position
@@ -84,6 +89,9 @@ func tick(delta: float, targets: Array) -> int:
 					if s != null:
 						s.apply_burn(burn_dps, 3.0, intensity * 0.3)
 				hits += 1
+				if single_target:
+					_cursor = index + 1
+					break
 	return hits
 
 

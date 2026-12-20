@@ -76,6 +76,17 @@ func test_weapon_banks() -> String:
 	return ""
 
 
+func test_master_limiter() -> String:
+	Settings._ensure_limiter()
+	Settings._ensure_limiter()
+	var count := 0
+	for i in AudioServer.get_bus_effect_count(0):
+		var fx := AudioServer.get_bus_effect(0, i)
+		if fx is AudioEffectHardLimiter and fx.ceiling_db < -1.0:
+			count += 1
+	return "" if count == 1 else "总线限幅器数量错误 %d" % count
+
+
 func test_link_and_finish_audio() -> String:
 	var cues := ["chain_link"]
 	for name in SkillVfx.Motion.ENDINGS:

@@ -249,33 +249,22 @@ static func _flame_cleave(p: Node, o: Vector3, f: Vector3, t: int) -> void:
 
 # ============================================================ 元素术士
 
-## 雷暴：雷云悬浮在上空旋转，每隔一段时间劈下闪电（多道随机位置），持续施法时间。
+## 雷暴只在外缘保留浮动的引雷晶体，主机按真实接触点回放闪电。
 static func _thunderstorm(p: Node, o: Vector3, t: int, d: Dictionary) -> void:
-	var root: Node3D = _root(p, o)
-	var dur: float = float(d.get("duration", 1.4))
-	var cloud: MeshInstance3D = _add(root, "ThunderCloud", "solid", Color(0.3, 0.35, 0.45, 0.7), Vector3.UP * 5.0, Basis.IDENTITY,
-			Vector3(6.0, 1.8, 6.0) * (1.0 if t < 8 else 1.4))
-	var bolt_count: int = 3 if t < 5 else (5 if t < 8 else 7)
-	var bolt_interval: float = 0.35  # 固定间隔 0.35 秒一道闪电
-	var next_bolt: float = 0.0  # 下一道闪电的时间点
+	var root := _root(p, o)
+	var dur := float(d.get("duration", 10.0))
+	var radius := float(d.get("radius", 10.0))
+	var count := 5 if t >= 3 else 3
+	for i in count:
+		var angle := TAU * i / count
+		_add(root, "kit:Crystal", "solid", Color(STORM, 0.77), _dir(angle) * radius * 0.92,
+				Basis(Vector3.UP, angle), Vector3(0.38, 0.68, 0.38))
 	SkillVfx._run(root, dur, func(el: float, dt: float) -> bool:
-		if cloud:
-			cloud.rotation.y += dt * 0.5
-			_fade(cloud, 1.0 if el < dur - 0.4 else (dur - el) / 0.4)
-		# 持续期间不断劈闪电，施放时立即劈第一道
-		if el >= next_bolt and next_bolt < dur:
-			var offset: Vector3 = Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
-			var bolt: MeshInstance3D = _add(root, "ThunderBolt", "beam", STORM, offset, Basis.IDENTITY, Vector3.ONE * 1.2)
-			if bolt:
-				bolt.set_meta("spawn_t", el)
-			_quiet(func() -> void: SkillVfx.burst(p, "magic", o + offset, 1.2, STORM))
-			next_bolt += bolt_interval
-		for c: Node in root.get_children():
-			if c.has_meta("spawn_t"):
-				var age: float = el - (c as Node3D).get_meta("spawn_t")
-				_fade(c, max(0.0, 1.0 - age / 0.35))
-				if age > 0.35:
-					c.queue_free()
+		root.rotation.y += dt * 0.34
+		for crystal: Node3D in root.get_children():
+			crystal.position.y = 1.2 + 0.37 * sin(el * 3.2 + crystal.get_index())
+			crystal.rotation.y -= dt * 2.0
+			_fade(crystal, minf(el * 4.0, (dur - el) * 3.0))
 		return true)
 
 

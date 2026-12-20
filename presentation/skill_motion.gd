@@ -20,7 +20,7 @@ const FORMS := {
 	"chain_lightning": [Shape.BOLT, 4, 0.48, 2.6, 0.62],
 	"meteor": [Shape.FLAME, 13, 1.12, 1.04, 0.96],
 	"storm_field": [Shape.SPIRAL, 5, -2.4, 1.15, 1.2],
-	"thunderstorm": [Shape.BOLT, 8, 0.9, 1.72, 1.05],
+	"thunderstorm": [Shape.SPIRAL, 5, -1.42, 0.7, 0.73],
 	"frost_barrier": [Shape.ICE, 10, -0.1, 1.02, 1.0],
 	"arcane_barrage": [Shape.SPIRAL, 3, 3.3, 1.12, 0.8],
 	"lava_blast": [Shape.FLAME, 14, -0.35, 1.5, 1.1],

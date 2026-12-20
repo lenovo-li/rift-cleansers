@@ -99,6 +99,32 @@ func test_combo_effects() -> String:
 	return ""
 
 
+func test_thunderstorm_rotation() -> String:
+	var a := FakeTarget.new(Vector3.FORWARD)
+	var b := FakeTarget.new(Vector3.RIGHT)
+	var outside := FakeTarget.new(Vector3.LEFT * 50)
+	for level in [1, 3, 5, 8]:
+		var ctx := _ctx([a, outside, b])
+		var skill := SkillFactory.create("thunderstorm")
+		skill.set_level(level)
+		skill.cast(ctx)
+		var zone := ctx.new_zones[0]
+		var count := 0
+		var previous := Vector3.ZERO
+		for frame in 60:
+			var hits := zone.tick(1.0 / 60, ctx.targets)
+			if hits > 0:
+				if zone.contact == previous:
+					return "雷暴未交替选敌"
+				previous = zone.contact
+				count += hits
+		if count != (3 if level == 1 else 5) or outside.damage_taken > 0:
+			return "雷暴频率或范围异常"
+		if level == 8 and zone.element_mods.get("shock_cap", 0) != 15:
+			return "雷暴感电上限异常"
+	return ""
+
+
 func test_evolution_previews() -> String:
 	for id in Skill.Catalog.DATA:
 		var skill := SkillFactory.create(id)

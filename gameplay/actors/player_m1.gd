@@ -993,6 +993,11 @@ func _auto_aim_for_skill(skill_id: String, enemies: Array) -> void:
 
 ## 陨石术落地：表现层播放爆炸。
 func _on_zone_landed(id: String, point: Vector3) -> void:
+	if id == "thunderstorm":
+		var previous := SkillVfx.source_slot
+		SkillVfx.source_slot = net_slot
+		SkillVfx.arc(_fx_parent, point + Vector3(-0.6, 5.7, -0.4), point, Color("a79aff"))
+		SkillVfx.source_slot = previous
 	SfxManager.impact(_fx_parent, "impact_" + id, point, 0.0, false)
 
 

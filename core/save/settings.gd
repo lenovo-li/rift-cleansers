@@ -96,6 +96,7 @@ static func apply() -> void:
 	var s: Dictionary = data()
 	_ensure_bus(MUSIC_BUS)
 	_ensure_bus(SFX_BUS)
+	_ensure_limiter()
 	_set_volume("Master", float(s.master))
 	_set_volume(MUSIC_BUS, float(s.music))
 	_set_volume(SFX_BUS, float(s.sfx))
@@ -209,6 +210,20 @@ static func using_pad() -> bool:
 
 static func dash_label() -> String:
 	return "A" if using_pad() else key_name(key_of("dash"))
+
+
+static func _ensure_limiter() -> void:
+	var master := AudioServer.get_bus_index("Master")
+	if master < 0:
+		push_warning("[Survive.Audio] master unavailable index=%d" % master)
+		return
+	for i in AudioServer.get_bus_effect_count(master):
+		if AudioServer.get_bus_effect(master, i) is AudioEffectHardLimiter:
+			return
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -2.0
+	AudioServer.add_bus_effect(master, limiter)
+	print_verbose("[Survive.Audio] master limiter ceiling=%.1f dB" % limiter.ceiling_db)
 
 
 static func _ensure_bus(bus_name: String) -> void:

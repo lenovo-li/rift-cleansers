@@ -86,8 +86,7 @@ static func _iron_guard(p: Node, caster: Node3D, id: String, r: Dictionary, orig
 		"taunt":
 			var radius: float = float(r.radius) * intensity
 			# 拉拢：法阵从外向内收缩，和敌人被拉过来的方向一致
-			SkillVfx.rune(p, origin, radius, Color(1.0, 0.3, 0.2, 0.9), "implode", 0.5, "rune_circle")
-			SkillVfx.shockwave(p, origin, radius, Color(1.0, 0.25, 0.2, 1.0), 0.5)
+			SkillVfx.rune(p, origin, radius * 0.85, Color(1.0, 0.59, 0.24, 0.16), "implode", 0.48, "glow_ring")
 			SkillVfx.burst(p, "magic", _up(origin, 1.5), 1.0 + burst_bonus * 0.2, Color(1.0, 0.35, 0.25))
 			if tier >= 3:
 				SkillVfx.pulse_ring(p, origin, radius * 0.9, Color(0.6, 0.8, 1.0, 0.5), 0.5)  # 减速
@@ -153,7 +152,8 @@ static func _elementalist(p: Node, caster: Node3D, id: String, r: Dictionary, or
 			var radius: float = float(r.radius)
 			SkillVfx.shockwave(p, origin, radius, Color(0.5, 0.85, 1.0, 0.72), 0.45)
 			SkillVfx.burst(p, "shard", _up(origin, 0.8), 0.9 + 0.05 * tier)
-			SkillVfx.spike_ring(p, origin, radius, "ice", clampi(int(radius * 1.8), 8, 14) + (4 if tier >= 5 else 0))
+			if tier >= 5:
+				SkillVfx.spike_ring(p, origin, radius * 0.62, "ice", 7)
 			if tier >= 3:
 				SkillVfx.rune(p, origin, radius, Color(FROST, 0.22), "expand", 0.5, "rune_circle")
 			if tier >= 8:
@@ -180,7 +180,6 @@ static func _elementalist(p: Node, caster: Node3D, id: String, r: Dictionary, or
 
 ## 陨石落地（strike_landed）：按段位加码爆炸。
 static func meteor_landed(p: Node, center: Vector3, radius: float, second_wave: bool, tier: int) -> void:
-	SkillVfx.trace_cast(p, "meteor", center, tier, 0.0)
 	SkillVfx.meteor_impact(p, center, radius, second_wave)
 	if tier >= 3:
 		SkillVfx.spike_ring(p, center, radius * 0.8, "rock", 8)
@@ -277,9 +276,9 @@ static func _cleric(p: Node, caster: Node3D, id: String, r: Dictionary, origin: 
 	match id:
 		"holy_nova":
 			var radius: float = float(r.radius)
-			SkillVfx.shockwave(p, origin, radius, Color(1.0, 0.9, 0.5, 1.0), 0.4)
+			SkillVfx.shockwave(p, origin, radius, Color(1.0, 0.9, 0.5, 0.47), 0.5)
 			SkillVfx.burst(p, "star", _up(origin, 1.0), 1.0 + 0.1 * tier, HOLY)
-			SkillVfx.rune(p, origin, radius, Color(GOLD, 0.8), "expand", 0.5, "holy_sigil")
+			SkillVfx.rune(p, origin, radius, Color(GOLD, 0.35), "expand", 0.6, "holy_sigil")
 			if tier >= 5:
 				SkillVfx.shockwave(p, origin, radius * 1.2, Color(1.0, 1.0, 0.8, 0.8), 0.5)  # 推开
 				SkillVfx.pillar(p, origin, 0.8, 7.0, Color(HOLY, 0.7))

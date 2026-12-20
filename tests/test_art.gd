@@ -83,6 +83,11 @@ func test_skin_bindings_and_weights() -> String:
 
 func test_skill_trace_catalog() -> String:
 	for id in preload("res://gameplay/abilities/skill_catalog.gd").DATA:
+		var form: Array = SkillVfx.Motion.FORMS.get(id, [])
+		if form.size() != 5 or form[1] < 1 or form[1] > 16 or form[4] <= 0:
+			return "invalid motion " + id
+		if not SkillVfx.Motion.ENDINGS.has(UpgradeSystem.Chain.rune(id)[2]):
+			return "missing finisher " + id
 		var spec: Array = SkillVfx.TRACES.get(id, [])
 		if spec.size() != 4 or spec[1] <= 0 or spec[3] <= 0 or not String(spec[2]).is_valid_html_color():
 			return "invalid skill trace " + id

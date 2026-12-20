@@ -33,7 +33,8 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 		SfxManager.impact(parent, "impact_death_mark", result.marked[0], 0.0, false)
 	elif skill_id in ACTIVATIONS:
 		SfxManager.impact(parent, "impact_" + skill_id, ctx.origin, 0.07, false)
-	if skill_id != "meteor":
+	var combo: Dictionary = result.get("combo", {}).duplicate()
+	if skill_id != "meteor" or result.has("center"):
 		var point := ctx.origin
 		if skill_id in ["fireball", "arcane_barrage"] and not result.get("impacts", []).is_empty():
 			point = result.impacts[0]
@@ -42,7 +43,20 @@ static func play(player: CharacterBody3D, parent: Node, skill_id: String, result
 		elif skill_id in ["shield_bash", "charge", "flame_cleave", "ice_lance", "shadow_step",
 				"chain_lightning", "execute", "eviscerate", "backstab", "poison_blade", "smite", "holy_wrath"]:
 			point = ctx.contact_position if ctx.contact_strength > 0 else ctx.origin
-		SkillVfx.trace_cast(parent, skill_id, point, tier, impact_delay(skill_id, ctx.origin.distance_to(point)))
+		if skill_id == "meteor":
+			point = result.center
+		var delay := float(result.delay) if skill_id == "meteor" else impact_delay(skill_id, ctx.origin.distance_to(point))
+		var direction: Vector3 = result.get("aim", ctx.flat_facing())
+		if skill_id in ["holy_nova", "guardian_angel", "resurrection", "blessing"]:
+			direction = Vector3.FORWARD
+		if skill_id == "charge":
+			point = result.end_position
+		if skill_id == "taunt":
+			combo.extent = minf(8.0, float(result.radius) * 0.68)
+		elif skill_id == "fan_of_knives":
+			combo.extent = minf(8.0, float(result.radius) * 0.83)
+			combo.angle = 2.0 * float(result.half_angle)
+		SkillVfx.trace_cast(parent, skill_id, point, tier, delay, direction, combo)
 	match skill_id:
 		"shield_bash":
 			if hits > 0:

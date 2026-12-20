@@ -125,13 +125,13 @@ static func _missile_impact(parent: Node, kind: String, p: Vector3, color: Color
 			ParticleFx.burst(parent, "magic", p, 0.35, Color(color, 1.0))
 	SkillVfx._mute = was
 
-## 陨石术：落点出现越来越亮的红色法阵，陨石拖着火尾从高空斜落，delay 秒后正好落地（爆炸由 meteor_impact 播放）。
+## 陨石术：落点出现逐渐收束的琥珀色标记，陨石拖着火尾从高空斜落，delay 秒后正好落地（爆炸由 meteor_impact 播放）。
 ## 四档：3 段法阵外多一圈能量环；5 段两块小陨石伴随落下；8 段法阵与火尾转为金白色（第二圈冲击波由 meteor_impact 播放）。
 static func meteor_fall(parent: Node, center: Vector3, radius: float, delay: float, tier: int = 1) -> void:
 	SkillVfx.record(["meteor", center, radius, delay, tier])
 	if not VfxKit.enabled() or parent == null or not parent.is_inside_tree():
 		return
-	var hot: Color = Color(1.0, 0.75, 0.35, 1.0) if tier >= 8 else Color(1.0, 0.3, 0.1, 1.0)
+	var hot: Color = Color(1.0, 0.75, 0.35, 1.0) if tier >= 8 else Color(1.0, 0.57, 0.16, 0.63)
 	var rune: MeshInstance3D = VfxKit.decal(parent, "rune_circle", center, radius, hot)
 	if rune != null:
 		rune.set_instance_shader_parameter("pulse", 0.4)
@@ -143,20 +143,20 @@ static func meteor_fall(parent: Node, center: Vector3, radius: float, delay: flo
 	if tier >= 5:
 		for i in 2:
 			var off: Vector3 = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * radius * 0.5
-			_meteor_rock(parent, center + off, center + off + Vector3(-5.0 + 2.0 * i, 16.0, 4.0 - 3.0 * i), delay * (0.8 + 0.1 * i),
+			_meteor_rock(parent, center + off, center + off + Vector3(-5.0 + 2.0 * i, 16.0, -3.0 - 3.0 * i), delay * (0.8 + 0.1 * i),
 					0.45, hot)
-	var start: Vector3 = center + Vector3(-5.0, 18.0, 4.0)
+	var start: Vector3 = center + Vector3(-7.5, 17.0, -6.0)
 	var mover: Node3D = Node3D.new()
 	parent.add_child(mover)
 	mover.global_transform = Transform3D(VfxKit.aim_basis(center - start), start)
 	var rock: MeshInstance3D = VfxKit.spawn(mover, "Meteor", "solid", Color(1.0, 0.9, 0.85))
 	if rock != null:
-		rock.scale = Vector3.ONE * clampf(radius * 0.28, 0.8, 1.8)
+		rock.scale = Vector3.ONE * clampf(radius * 0.21, 0.72, 1.32)
 		rock.set_instance_shader_parameter("glow", 0.42)
-	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.48, 0.12, 0.41) if tier >= 8 else Color(1.0, 0.45, 0.1, 0.64))
+	var trail: MeshInstance3D = VfxKit.spawn(mover, "Beam", "beam", Color(1.0, 0.48, 0.12, 0.41) if tier >= 8 else Color(1.0, 0.36, 0.06, 0.39))
 	if trail != null:
 		var r: float = clampf(radius * 0.25, 0.7, 1.5) * (1.3 if tier >= 8 else 1.0)
-		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(r * 0.8, 7.0, r * 0.8)), Vector3.ZERO)
+		trail.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled_local(Vector3(r * 0.51, 5.2, r * 0.51)), Vector3.ZERO)
 	var puffs: Array[int] = [0]
 	var fall: Callable = func(t: float) -> void:
 		if not is_instance_valid(mover):
@@ -169,7 +169,7 @@ static func meteor_fall(parent: Node, center: Vector3, radius: float, delay: flo
 			ParticleFx.burst(parent, "fire", mover.global_position, 0.6, Color(1.0, 0.5, 0.15))
 	var glow: Callable = func(t: float) -> void:
 		if is_instance_valid(rune):
-			VfxKit.set_fade(rune, lerpf(0.25, 1.0, t))
+			VfxKit.set_fade(rune, lerpf(0.25, 0.8, t))
 			rune.rotate_y(0.03)
 	var tw: Tween = mover.create_tween().set_parallel(true)
 	tw.tween_method(fall, 0.0, 1.0, delay).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)

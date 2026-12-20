@@ -632,7 +632,7 @@ static func flash_contact(parent: Node, pos: Vector3, direction: Vector3, streng
 
 # Pattern family, number of facets, hue, radius. One shared, pooled draw per cast.
 const TRACES := {
-	"shield_bash": [0, 5, "77d7ff", 2.3], "whirlwind": [4, 3, "ffaf53", 3.4],
+	"shield_bash": [0, 5, "77d7ff", 3.0], "whirlwind": [4, 3, "ffaf53", 3.4],
 	"taunt": [0, 9, "ff8856", 3.1], "charge": [0, 4, "ffe6a1", 2.8],
 	"ground_slam": [6, 8, "ffab51", 4.6], "reflect_aura": [0, 6, "69dfff", 2.2],
 	"earthquake": [6, 13, "ed8833", 5.3], "iron_wall": [0, 8, "afdeff", 2.6],
@@ -653,19 +653,24 @@ const TRACES := {
 	"guardian_angel": [5, 6, "ffefa4", 3.6], "purify": [5, 7, "52fce1", 3.4],
 	"resurrection": [5, 9, "ffeea4", 4.8], "holy_wrath": [3, 8, "ffdb77", 3.3],
 }
+const Motion = preload("res://presentation/skill_motion.gd")
 static var _traces := MeshPool.new(18)
 
 
-static func trace_cast(parent: Node, id: String, point: Vector3, tier: int, delay: float) -> void:
+static func trace_cast(parent: Node, id: String, point: Vector3, tier: int, delay: float,
+		facing := Vector3.FORWARD, combo := {}) -> void:
 	if not TRACES.has(id):
 		return
-	record(["trace_cast", id, point, tier, delay])
+	record(["trace_cast", id, point, tier, delay, facing, combo])
 	if not VfxKit.enabled() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	var spec: Array = TRACES[id]
 	var tint := scaled_color(Color(spec[2], 0.74))
 	if tint.a <= 0.0:
 		return
+	var radius := float(spec[3]) * (1.0 + minf(tier - 1, 7) * 0.032)
+	Motion.play(parent, id, point, facing, radius, tint, delay, combo)
+	tint.a *= 0.59
 	if delay > 0.0:
 		parent.create_tween().tween_callback(_draw_trace.bind(parent, point, spec, tier, tint)).set_delay(delay)
 	else:
@@ -689,6 +694,7 @@ static func _draw_trace(parent: Node, point: Vector3, spec: Array, tier: int, ti
 
 
 static func reset_counters() -> void:
+	Motion.clear()
 	_traces.clear()
 	if _contact_material:
 		print_verbose("[Survive.Contact] released pool")
@@ -1059,6 +1065,7 @@ static func warmup(parent: Node, at: Vector3) -> void:
 	var root: Node3D = Node3D.new()
 	parent.add_child(root)
 	root.global_position = at + Vector3(0, -3.0, 0)
+	Motion.warmup(root)
 	var parts: Array = ["SlashArc", "Swirl", "Beam", "Dagger", "Greatsword", "Meteor", "IceLance", "IceSpikes", "Dome",
 		"SmokePuff", "ShieldRune", "Crystal", "HolyCross", "Halo", "RockSpikes", "LatticeDome"]
 	var i: int = 0
